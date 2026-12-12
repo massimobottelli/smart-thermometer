@@ -68,7 +68,7 @@ Le date sono ISO-8601. Le risposte sono JSON con array `data`, adatto a un datas
 
 ## Grafana
 
-Installare il datasource Infinity sul server Grafana. Configurare una query JSON/API verso:
+Installare il datasource **Infinity** sul server Grafana. Configurare una query JSON/API verso:
 
 `http://IP_VPN_RASPBERRY:8000/api/measurements`
 
@@ -81,6 +81,27 @@ Impostare il parser JSON e il root selector `data`. Mappare:
 - `humidity` come numerico
 
 La query deve essere eseguita dal backend Grafana, non dal browser, così la chiave API non viene esposta al client.
+
+### Finestra temporale dinamica
+
+Per far seguire alla query l'intervallo temporale del pannello, usare le macro di Grafana come parametri URL:
+
+`http://IP_VPN_RASPBERRY:8000/api/measurements?start=${__from:date:iso}&end=${__to:date:iso}&limit=20000`
+
+Grafana sostituisce `${__from}`/`${__to}` con gli estremi del time range del dashboard (per i pannelli "ultime 24 ore" o "ultimi 7 giorni" basta impostare il time range del pannello).
+
+Esempi di query statiche equivalenti:
+
+- Ultime 24 ore: `/api/measurements?start=2026-12-12T00:00:00Z&end=2026-12-13T00:00:00Z`
+- Ultimi 7 giorni: `/api/measurements?start=2026-12-06T00:00:00Z&end=2026-12-13T00:00:00Z&limit=20000`
+
+### Dashboard prevista (spec §10)
+
+1. **Temperatura attuale** e **umidità attuale**: pannelli Stat con query verso `/api/latest` (root selector `data`, campi `temperature`/`humidity`).
+2. **Grafici 24 ore e 7 giorni**: pannelli Time series con la query dinamica sopra.
+3. **Minimo, massimo e media**: pannelli Stat sul grafico, usando le riduzioni di Grafana (`Min`/`Max`/`Mean`) sul campo `temperature` o `humidity`.
+4. **Tabella misurazioni**: pannello Table sulla stessa query JSON.
+
 
 ## Note operative
 

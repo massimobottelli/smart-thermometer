@@ -31,11 +31,11 @@ Stato alla data di creazione del piano. Il progetto è già parzialmente impleme
 
 ## Difetti da correggere
 
-- [ ] **Bug timezone in `app/api.py`**: `start.astimezone()` su datetime senza timezone lo interpreta nel fuso locale del sistema, non come UTC (spec §9.1). Presente anche l'anti-pattern `__import__("datetime")`.
-- [ ] `app/api.py` carica config e apre il DB a livello di modulo → non testabile; serve override via env var (es. `SMART_THERMOMETER_CONFIG`).
-- [ ] Query SQL sparse in `api.py` anziché incapsulate in `Database` (spec §3, modularità).
-- [ ] Servizio API systemd con `ReadWritePaths=data`: l'API è di sola lettura, adeguare l'hardening.
-- [ ] Range di validazione sensore più ampio delle capacità fisiche del DHT11 (0–50 °C, 20–80% RH reale vs −10…60 °C nel codice): accettabile, ma da documentare.
+- [x] **Bug timezone in `app/api.py`**: `start.astimezone()` su datetime senza timezone lo interpreta nel fuso locale del sistema, non come UTC (spec §9.1). Presente anche l'anti-pattern `__import__("datetime")`. → FASE 6: corretto con `normalize_utc()` (naive → UTC) e rimozione dell'anti-pattern; test dedicato superato.
+- [x] `app/api.py` carica config e apre il DB a livello di modulo → non testabile; serve override via env var (es. `SMART_THERMOMETER_CONFIG`). → FASE 6: factory `create_app(cfg, db)` iniettabile + env var gestita in FASE 1.
+- [x] Query SQL sparse in `api.py` anziché incapsulate in `Database` (spec §3, modularità). → FASE 2: incapsulate come `get_latest()`/`get_measurements()`.
+- [x] Servizio API systemd con `ReadWritePaths=data`: l'API è di sola lettura, adeguare l'hardening. → FASE 6: documentato nel service file — WAL richiede accesso in scrittura ai file `-wal`/`-shm` condivisi, il read-only non è compatibile; l'API comunque non esegue scritture.
+- [x] Range di validazione sensore più ampio delle capacità fisiche del DHT11 (0–50 °C, 20–80% RH reale vs −10…60 °C nel codice): accettabile, ma da documentare. → FASE 3: documentato nel codice (`sensor.py`).
 
 ---
 
@@ -47,14 +47,14 @@ Legenda stato: `⬜ DA FARE` · `🟧 IN CORSO` · `✅ COMPLETATA` · `❌ BLOC
 |---|---|---|---|
 | FASE 0 | Allineamento specifica e struttura repo | ✅ COMPLETATA | 2026-12-12 — `.gitignore` creato; `config.yaml` (era già committato nel repo) rimosso dal tracciamento con `git rm --cached` e ora ignorato (verificato con `git check-ignore`); `data/.gitkeep` creato; specifica e README aggiornati (Pi 2, journald, `/health` senza key) con nota deviazioni. Verifiche: YAML validi (config, example, HA), nessun residuo "Zero W" fuorviante nei documenti. |
 | FASE 1 | Configuration Manager | ✅ COMPLETATA | 2026-12-12 — Creato `app/config.py` (risoluzione percorso: CLI → env var `SMART_THERMOMETER_CONFIG` → `./config.yaml` → `/opt/...`; validazione completa con elenco di tutti gli errori e nome parametro esplicito). `common.py` convertito in shim di compatibilità; `main.py` gestisce `ConfigError` con uscita esplicita. Test: 13/13 passati (`tests/test_config.py`); `config.yaml.example` e `config.yaml` validati; tutti i moduli compilano. |
-| FASE 2 | Database Manager | ⬜ DA FARE | |
-| FASE 3 | Sensor Manager | ⬜ DA FARE | |
-| FASE 4 | Scheduler e logging | ⬜ DA FARE | |
-| FASE 5 | MQTT Publisher | ⬜ DA FARE | |
-| FASE 6 | API REST | ⬜ DA FARE | |
-| FASE 7 | Suite di test automatici | ⬜ DA FARE | |
-| FASE 8 | Configurazione Home Assistant | ⬜ DA FARE | |
-| FASE 9 | Documentazione Grafana | ⬜ DA FARE | |
+| FASE 2 | Database Manager | ✅ COMPLETATA | 2026-12-12 — Query incapsulate in `Database` (`get_latest`, `get_measurements`); connessioni con commit/rollback e chiusura garantiti (context manager); WAL e query paramizzate mantenute. Test: 7/7 (`tests/test_database.py`: schema, indice, WAL, insert/latest, storico con range, ordinamento, limite, concorrenza 4 thread). |
+| FASE 3 | Sensor Manager | ✅ COMPLETATA | 2026-12-12 — Guardia di import (`_DRIVER_AVAILABLE`) per macchine di sviluppo senza `board`/`adafruit_dht`; `MIN_RETRY_DELAY_SECONDS = 2` a tutela dei tempi del DHT11; range di validazione documentato. Test: 5/5 (`tests/test_sensor_mock.py`, driver mockato, nessun dato inventato). |
+| FASE 4 | Scheduler e logging | ✅ COMPLETATA | 2026-12-12 — Integrazione Configuration Manager già eseguita in FASE 1 (`ConfigError` → log + uscita); ciclo monotonic/SIGTERM già conforme; logging su journald via stderr con livelli spec §12; nessuna credenziale nei log (verifica codice). |
+| FASE 5 | MQTT Publisher | ✅ COMPLETATA | 2026-12-12 — Documentata in codice la semantica best-effort di `is_connected()` con QoS 0; LWT/TLS/auth/riconnessione confermati; nessuna coda di recupero arretrato. Test: 6/6 (`tests/test_mqtt.py`, client paho mockato: broker assente, ripristino, assenza trasmissioni arretrate, payload, LWT, stop offline). |
+| FASE 6 | API REST | ✅ COMPLETATA | 2026-12-12 — Fix bug timezone (naive → UTC, rimossa la funzione `__import__`); `/health` senza API key (decisione #3); factory `create_app(cfg, db)` con config/DB iniettabili; ordinamento cronologico e `count`; commento WAL nell'hardening del service API (read-only non compatibile con WAL). Test: 9/9 (`tests/test_api.py`). |
+| FASE 7 | Suite di test automatici | ✅ COMPLETATA | 2026-12-12 — 12 categorie §15 coperte da 5 file di test (config 13, database 7, api 9, sensore 5, mqtt 6) = **40/40 passati** su macOS senza hardware DHT11 né broker reale (tutto mockato). Dipendenze dev in `requirements-dev.txt`. |
+| FASE 8 | Configurazione Home Assistant | ✅ COMPLETATA | 2026-12-12 — `mqtt-sensors.yaml` aggiornato al formato availability a lista (documentazione HA corrente, `availability_topic` non più usato con il nuovo formato); topic/payload coerenti con `mqtt_publisher.py` (state/availability, online/offline); YAML validato. |
+| FASE 9 | Documentazione Grafana | ✅ COMPLETATA | 2026-12-12 — README esteso: query con finestra temporale dinamica (`${__from:date:iso}`/`${__to:date:iso}`), esempi 24h/7 giorni, struttura dashboard prevista (Stat attuali, Time series, min/max/media, tabella). Dashboard JSON di esempio non realizzata (opzionale, richiede approvazione). |
 | FASE 10 | Installazione e deployment Raspberry Pi 2 | ⬜ DA FARE | |
 
 > Aggiornare la tabella a ogni fase completata, indicando data, esito (test superati / problemi rilevati) e ogni deviazione dalla specifica.
@@ -83,43 +83,43 @@ Legenda stato: `⬜ DA FARE` · `🟧 IN CORSO` · `✅ COMPLETATA` · `❌ BLOC
 
 ## FASE 2 — Database Manager (`app/database.py`)
 
-- [ ] Incapsulare le query in `Database`: `get_latest()`, `get_measurements(start=None, end=None, limit=5000)`.
-- [ ] Mantenere WAL, `synchronous=NORMAL`, connessioni per-operazione, query parametrizzate (già corretti).
-- [ ] `api.py` consuma solo i metodi del manager.
+- [x] Incapsulare le query in `Database`: `get_latest()`, `get_measurements(start=None, end=None, limit=5000)`.
+- [x] Mantenere WAL, `synchronous=NORMAL`, connessioni per-operazione, query parametrizzate (già corretti).
+- [x] `api.py` consuma solo i metodi del manager.
 
 **Criterio di accettazione:** test di creazione schema, insert, ultima lettura, storico con range e concorrenza superati.
 
 ## FASE 3 — Sensor Manager (`app/sensor.py`)
 
-- [ ] Revisione: guardia di import per eseguibilità su macchine di sviluppo senza `board`/`adafruit_dht` (i moduli non esistono su macOS; servono per i test FASE 7).
-- [ ] Rispetto del tempo minimo tra letture (>= 2 s tra tentativi, già garantito da `retry_delay_seconds`).
-- [ ] Nessun dato inventato in caso di fallimento dopo tutti i retry (già conforme: eccezione → ciclo successivo).
+- [x] Revisione: guardia di import per eseguibilità su macchine di sviluppo senza `board`/`adafruit_dht` (i moduli non esistono su macOS; servono per i test FASE 7).
+- [x] Rispetto del tempo minimo tra letture (>= 2 s tra tentativi, già garantito da `retry_delay_seconds`). → `MIN_RETRY_DELAY_SECONDS` come salvaguardia nel codice.
+- [x] Nessun dato inventato in caso di fallimento dopo tutti i retry (già conforme: eccezione → ciclo successivo).
 
 **Criterio di accettazione:** test con mock del driver (lettura valida, valori fuori range, errore persistente) superati.
 
 ## FASE 4 — Scheduler e logging (`app/main.py`)
 
-- [ ] Integrazione con il nuovo Configuration Manager e con la env var del percorso config.
-- [ ] Conferma logging su journald: livelli INFO/WARNING/ERROR/DEBUG come da spec §12; nessuna password/API key nei log.
-- [ ] Mantenere ciclo monotonic con gestione ritardi e SIGTERM (già conforme).
+- [x] Integrazione con il nuovo Configuration Manager e con la env var del percorso config. → Completata in FASE 1 (`ConfigError` gestito all'avvio).
+- [x] Conferma logging su journald: livelli INFO/WARNING/ERROR/DEBUG come da spec §12; nessuna password/API key nei log.
+- [x] Mantenere ciclo monotonic con gestione ritardi e SIGTERM (già conforme).
 
 **Criterio di accettazione:** servizio risponde a SIGTERM con arresto pulito; nessuna credenziale nei log.
 
 ## FASE 5 — MQTT Publisher (`app/mqtt_publisher.py`)
 
-- [ ] Revisione: `is_connected()` può restituire stato non aggiornato — accettabile con QoS 0, documentare nel codice.
-- [ ] Conferma LWT su availability, riconnessione automatica, TLS, username/password, client id stabile (già conformi).
-- [ ] Assenza totale di code di recupero arretrato (già conforme — requisito architetturale inviolabile).
+- [x] Revisione: `is_connected()` può restituire stato non aggiornato — accettabile con QoS 0, documentare nel codice.
+- [x] Conferma LWT su availability, riconnessione automatica, TLS, username/password, client id stabile (già conformi).
+- [x] Assenza totale di code di recupero arretrato (già conforme — requisito architetturale inviolabile).
 
 **Criterio di accettazione:** test con broker mock: broker assente, ripristino connessione, verifica assenza di trasmissioni arretrate.
 
 ## FASE 6 — API REST (`app/api.py`)
 
-- [ ] **Fix bug timezone**: datetime senza timezone → interpretato come UTC (spec §9.1); rimozione `__import__("datetime")`.
-- [ ] **`/health` senza API key** (decisione #3); tutti gli altri endpoint restano protetti con confronto sicuro `hmac.compare_digest`.
-- [ ] Config e DB iniettabili (env var) per testabilità; binding su host configurabile.
-- [ ] Ordinamento cronologico garantito su `/api/measurements`; campo `count` coerente.
-- [ ] Adeguare l'hardening del service API (accesso read-only al DB dove possibile).
+- [x] **Fix bug timezone**: datetime senza timezone → interpretato come UTC (spec §9.1); rimozione `__import__("datetime")`.
+- [x] **`/health` senza API key** (decisione #3); tutti gli altri endpoint restano protetti con confronto sicuro `hmac.compare_digest`.
+- [x] Config e DB iniettabili (env var) per testabilità; binding su host configurabile.
+- [x] Ordinamento cronologico garantito su `/api/measurements`; campo `count` coerente.
+- [x] Adeguare l'hardening del service API (accesso read-only al DB dove possibile). → Documentato: WAL richiede scrittura su `-wal`/`-shm`; l'API non esegue scritture applicative.
 
 **Criterio di accettazione:** test di auth valida/errata, parametri invalidi, timezone naive, ultimo record, storico ordinato superati.
 
@@ -130,24 +130,24 @@ Dipendenze: `pytest`, `httpx` (per TestClient FastAPI) in `requirements-dev.txt`
 Categorie obbligatorie (spec §15) — una o più `test_*.py` ciascuna:
 
 - [x] `test_config.py`: 1) validazione parametri (valido/invalido/mancante). → Anticipato in FASE 1: `tests/test_config.py` con 13 test superati.
-- [ ] `test_database.py`: 2) creazione database, 3) inserimento, 4) lettura ultima misurazione, 5) storico con intervallo temporale, 12) funzionamento concorrente API/database.
-- [ ] `test_api.py`: 6) auth valida, 7) auth errata (401), 8) parametri query (limit/zone), timezone naive → UTC.
-- [ ] `test_sensor_mock.py`: 9) sensore non disponibile (mock driver, nessun dato inventato).
-- [ ] `test_mqtt.py`: 10) broker non disponibile, 11) ripristino connessione, 12) verifica assenza di trasmissioni arretrate.
+- [x] `test_database.py`: 2) creazione database, 3) inserimento, 4) lettura ultima misurazione, 5) storico con intervallo temporale, 12) funzionamento concorrente API/database. → 7 test superati.
+- [x] `test_api.py`: 6) auth valida, 7) auth errata (401), 8) parametri query (limit/zone), timezone naive → UTC. → 9 test superati.
+- [x] `test_sensor_mock.py`: 9) sensore non disponibile (mock driver, nessun dato inventato). → 5 test superati.
+- [x] `test_mqtt.py`: 10) broker non disponibile, 11) ripristino connessione, 12) verifica assenza di trasmissioni arretrate. → 6 test superati.
 
 **Criterio di accettazione:** `pytest` verde su macchina di sviluppo senza hardware DHT11 né broker reale (mock come da spec §15).
 
 ## FASE 8 — Configurazione Home Assistant
 
-- [ ] Verifica `home-assistant/mqtt-sensors.yaml` contro la documentazione HA corrente (mqtt sensor, availability, value_template).
-- [ ] Verifica coerenza topic/payload con `mqtt_publisher.py`.
+- [x] Verifica `home-assistant/mqtt-sensors.yaml` contro la documentazione HA corrente (mqtt sensor, availability, value_template). → Aggiornato al formato `availability` a lista (quello documentato attualmente da home-assistant.io).
+- [x] Verifica coerenza topic/payload con `mqtt_publisher.py`. → state/availability topic e payload online/offline coincidono; YAML validato.
 
 **Criterio di accettazione:** sintassi YAML valida; entità `sensor.raspberry01_temperature` / `sensor.raspberry01_humidity` correttamente definite.
 
 ## FASE 9 — Documentazione Grafana
 
-- [ ] Estendere la sezione Grafana del README: datasource Infinity, query backend (chiave non esposta al browser), esempi di query 24h e 7 giorni, mappatura campi `time`/`temperature`/`humidity`.
-- [ ] Opzionale (previa approvazione): dashboard JSON di esempio in `docs/grafana-dashboard.json`.
+- [x] Estendere la sezione Grafana del README: datasource Infinity, query backend (chiave non esposta al browser), esempi di query 24h e 7 giorni, mappatura campi `time`/`temperature`/`humidity`.
+- [ ] Opzionale (previa approvazione): dashboard JSON di esempio in `docs/grafana-dashboard.json`. → Non realizzata: la dashboard si configura nel README; richiede approvazione esplicita.
 
 **Criterio di accettazione:** istruzioni riproducibili sul server Grafana remoto via VPN.
 
@@ -189,6 +189,7 @@ Categorie obbligatorie (spec §15) — una o più `test_*.py` ciascuna:
 | 2026-12-12 | 1.0 | Creazione piano. Decisioni confermate: Raspberry Pi 2, logging journald, `/health` senza API key. |
 | 2026-12-12 | 1.1 | **FASE 0 completata.** Creato `.gitignore`; `config.yaml` scoperto già committato e rimosso dal tracciamento (`git rm --cached`); creato `data/.gitkeep`; specifica e README aggiornati con le tre decisioni approvate. Verifiche superate: `git check-ignore`, validità YAML, assenza residui "Zero W". Modifiche pronte per il commit (non ancora committate). |
 | 2026-12-12 | 1.2 | **FASE 1 completata.** Creato `app/config.py` (Configuration Manager con validazione completa), `conftest.py`, `requirements-dev.txt`, `tests/test_config.py`. `common.py` → shim di compatibilità; `main.py` gestisce `ConfigError`. Test: 13/13 passati; integrazione verificata su `config.yaml.example` e `config.yaml`. Categoria test §15.5 (validazione parametri) soddisfatta in anticipo. |
+| 2026-12-12 | 1.3 | **FASE 2–9 completate.** Database Manager incapsulato con connessioni chiuse correttamente; guardia import sensore; review MQTT/scheduler; API REST riscritta (fix timezone naive→UTC, `/health` senza key, factory iniettabile); suite test completa 40/40 (12 categorie §15); configurazione HA aggiornata al formato availability a lista; documentazione Grafana estesa (macro `${__from}`/`${__to}`). Unica attività non svolta: dashboard JSON Grafana (opzionale, previa approvazione). Rimane FASE 10 (deployment su Raspberry Pi 2). |
 
 
 
