@@ -8,6 +8,9 @@ Type=simple
 User=thermometer
 Group=thermometer
 SupplementaryGroups=gpio
+# 0007: file creati dal servizio rw per il gruppo (lettura DB da parte di
+# utenti nel gruppo thermometer; WAL richiede scrittura su -wal/-shm).
+UMask=0007
 WorkingDirectory=/opt/smart-thermometer
 ExecStart=/opt/smart-thermometer/.venv/bin/python -m app.main
 Restart=always
