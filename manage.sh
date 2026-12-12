@@ -172,12 +172,17 @@ cmd_latest() {
             "http://$API_HOST:$API_PORT/api/latest" 2>/dev/null \
             | "$VENV/bin/python" -c '
 import json, sys
+
+def local(utc_timestamp):
+    from datetime import datetime
+    return datetime.fromisoformat(utc_timestamp).astimezone().strftime("%Y-%m-%d %H:%M:%S")
+
 data = json.load(sys.stdin)["data"]
 if data is None:
     print("Nessuna misurazione presente nel database.")
 else:
-    print("Ultima lettura: %s — temperatura %s °C, umidità %s %%" % (
-        data["timestamp"], data["temperature"], data["humidity"]))
+    print("Ultima lettura (%s, ora locale): temperatura %s °C, umidità %s %%" % (
+        local(data["timestamp"]), data["temperature"], data["humidity"]))
 ' || die "l'API non ha risposto (PID $pid): verificare con './manage.sh health'"
     else
         # API ferma: lettura diretta dal database SQLite (WAL: nessun conflitto).
@@ -188,13 +193,17 @@ else:
         fi
         (cd "$PROJECT_DIR" && "$VENV/bin/python" -c '
 import sys
+from datetime import datetime
+
 from app.database import Database
+
 row = Database(sys.argv[1]).get_latest()
 if row is None:
     print("Nessuna misurazione presente nel database.")
 else:
-    print("Ultima lettura: %s — temperatura %s °C, umidità %s %%" % (
-        row["timestamp"], row["temperature"], row["humidity"]))
+    ora_locale = datetime.fromisoformat(row["timestamp"]).astimezone().strftime("%Y-%m-%d %H:%M:%S")
+    print("Ultima lettura (%s, ora locale): temperatura %s °C, umidità %s %%" % (
+        ora_locale, row["temperature"], row["humidity"]))
 ' "$db")
     fi
 }
@@ -230,14 +239,22 @@ except sqlite3.Error as exc:
     sys.exit(1)
 rows.reverse()  # mostra in ordine cronologico (dalla più vecchia)
 
+def _local(utc_timestamp):
+    # Il DB archivia in UTC (spec §6.2): per la visualizzazione converte in ora locale.
+    from datetime import datetime
+
+    dt = datetime.fromisoformat(utc_timestamp)
+    return dt.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+
+
 if not rows:
     print("Nessuna misurazione presente nel database.")
 else:
-    print("Ultime %d letture (dal più vecchio al più recente):" % len(rows))
-    print("%-26s%10s%13s" % ("Timestamp", "Temp (°C)", "Umidità (%)"))
-    print("-" * 49)
+    print("Ultime %d letture (dal più vecchio al più recente, ora locale):" % len(rows))
+    print("%-20s%10s%13s" % ("Timestamp", "Temp (°C)", "Umidità (%)"))
+    print("-" * 43)
     for timestamp, temperature, humidity in rows:
-        print("%-26s%10s%13s" % (timestamp, temperature, humidity))
+        print("%-20s%10s%13s" % (_local(timestamp), temperature, humidity))
 ' "$db" "$count")
 }
 
