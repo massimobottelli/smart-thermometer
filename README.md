@@ -81,6 +81,19 @@ Con `--factory`, se la configurazione è assente o invalida uvicorn **non parte*
 
 Verifica con `curl` come nella sezione precedente (`/health` senza chiave, gli altri endpoint con la `api_key` di `config.yaml`). Per i test automatici: `.venv/bin/pytest tests/`.
 
+### Script di gestione
+
+```bash
+./manage.sh start     # avvia l'API in background (PID e log in /tmp)
+./manage.sh status    # stato del processo
+./manage.sh health    # verifica /health
+./manage.sh clean-db  # cancella il database (chiede conferma: digitare YES)
+./manage.sh stop      # ferma l'API
+./manage.sh help      # guida completa
+```
+
+Il percorso del database è letto da `config.yaml`; `clean-db` si rifiuta di procedere se l'API è in esecuzione e chiede conferma digitando `YES`.
+
 ## Grafana
 
 Installare il datasource **Infinity** sul server Grafana. Configurare una query JSON/API verso:
