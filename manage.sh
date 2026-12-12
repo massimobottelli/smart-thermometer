@@ -75,6 +75,13 @@ db_path() {
 }
 
 cmd_start() {
+    # Guardia systemd: se l'host gestisce il servizio via systemd (es. Raspberry
+    # Pi in produzione), un secondo processo uvicorn confligge sulla porta e
+    # inquina i file WAL del database aprendolo come utente sbagliato.
+    if command -v systemctl >/dev/null 2>&1 \
+        && systemctl list-unit-files smart-thermometer-api.service 2>/dev/null | grep -q "smart-thermometer"; then
+        die "su questa macchina il servizio API è gestito da systemd: usare 'sudo systemctl start/restart smart-thermometer-api' (mai ./manage.sh start)"
+    fi
     [[ -d "$VENV" ]] || die "venv non trovato ($VENV): creare con 'python3 -m venv .venv'"
     [[ -x "$VENV/bin/uvicorn" ]] || die "uvicorn non installato: .venv/bin/pip install uvicorn"
     local pid

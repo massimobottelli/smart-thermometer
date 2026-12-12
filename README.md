@@ -96,6 +96,8 @@ Verifica con `curl` come nella sezione precedente (`/health` senza chiave, gli a
 
 Il percorso del database è letto da `config.yaml`; `clean-db` si rifiuta di procedere se l'API è in esecuzione e chiede conferma digitando `YES`.
 
+⚠️ **Sul Raspberry Pi in produzione non usare `./manage.sh start`**: i servizi sono gestiti da systemd (`sudo systemctl start/restart smart-thermometer-api`). Lo script lo rileva da solo e rifiuta l'avvio — un secondo processo uvicorn confligge sulla porta e apre il database come utente sbagliato, corrompendo i permessi dei file WAL (diagnostica completa nel piano, v1.14).
+
 ## Grafana
 
 > **Guida completa e specifica dell'installazione in produzione** (IP reali, installazione, pannelli passo-passo, troubleshooting): `docs/GRAFANA.md`.
