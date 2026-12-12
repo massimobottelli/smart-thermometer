@@ -25,9 +25,9 @@ Stato alla data di creazione del piano. Il progetto è già parzialmente impleme
 
 - [ ] `app/config.py` — Configuration Manager con validazione all'avvio (spec §3, §4). `app/common.py` carica YAML senza validazione e con percorso hardcoded `/opt/smart-thermometer/config.yaml`.
 - [ ] Directory `tests/` e suite di test (spec §15 richiede 12 categorie).
-- [ ] `.gitignore` — `config.yaml` (conterrà credenziali) è già nella working directory: **rischio di committare segreti, prioritario**.
-- [ ] Directory `data/` con `.gitkeep` (spec §14).
-- [ ] Riconciliazione naming specifica: `PROJECT_SPEC.md` (radice) vs `docs/PROJECT_SPECS.md`.
+- [x] `.gitignore` — `config.yaml` (conterrà credenziali) è già nella working directory: **rischio di committare segreti, prioritario**. → FASE 0: risolto; il file era già tracciato, rimosso dall'indice con `git rm --cached` e ignorato.
+- [x] Directory `data/` con `.gitkeep` (spec §14). → FASE 0: creata con `.gitkeep` tracciato.
+- [x] Riconciliazione naming specifica: `PROJECT_SPEC.md` (radice) vs `docs/PROJECT_SPECS.md`. → FASE 0: nota di rimando inserita nel README; la specifica resta in `docs/PROJECT_SPECS.md`.
 
 ## Difetti da correggere
 
@@ -45,7 +45,7 @@ Legenda stato: `⬜ DA FARE` · `🟧 IN CORSO` · `✅ COMPLETATA` · `❌ BLOC
 
 | Fase | Descrizione | Stato | Esito / Note |
 |---|---|---|---|
-| FASE 0 | Allineamento specifica e struttura repo | ⬜ DA FARE | |
+| FASE 0 | Allineamento specifica e struttura repo | ✅ COMPLETATA | 2026-12-12 — `.gitignore` creato; `config.yaml` (era già committato nel repo) rimosso dal tracciamento con `git rm --cached` e ora ignorato (verificato con `git check-ignore`); `data/.gitkeep` creato; specifica e README aggiornati (Pi 2, journald, `/health` senza key) con nota deviazioni. Verifiche: YAML validi (config, example, HA), nessun residuo "Zero W" fuorviante nei documenti. |
 | FASE 1 | Configuration Manager | ⬜ DA FARE | |
 | FASE 2 | Database Manager | ⬜ DA FARE | |
 | FASE 3 | Sensor Manager | ⬜ DA FARE | |
@@ -65,10 +65,10 @@ Legenda stato: `⬜ DA FARE` · `🟧 IN CORSO` · `✅ COMPLETATA` · `❌ BLOC
 
 ## FASE 0 — Allineamento specifica e struttura repo
 
-- [ ] Creare `.gitignore` (`config.yaml`, `data/`, `__pycache__/`, `.venv/`, `*.db`, `*.db-wal`, `*.db-shm`) — **prima attività, protegge i segreti**.
-- [ ] Creare `data/.gitkeep`.
-- [ ] Aggiornare `docs/PROJECT_SPECS.md` e `README.md`: target hardware Raspberry Pi 2 (rete via Ethernet o dongle USB Wi-Fi), scelta logging journald, `/health` pubblico su VPN.
-- [ ] Registrare nel README la nota di naming su `PROJECT_SPECS.md`.
+- [x] Creare `.gitignore` (`config.yaml`, `data/`, `__pycache__/`, `.venv/`, `*.db`, `*.db-wal`, `*.db-shm`) — **prima attività, protegge i segreti**.
+- [x] Creare `data/.gitkeep`.
+- [x] Aggiornare `docs/PROJECT_SPECS.md` e `README.md`: target hardware Raspberry Pi 2 (rete via Ethernet o dongle USB Wi-Fi), scelta logging journald, `/health` pubblico su VPN.
+- [x] Registrare nel README la nota di naming su `PROJECT_SPECS.md`.
 
 **Criterio di accettazione:** `git status` non mostra file sensibili non tracciati in pericolo; documenti coerenti con le decisioni.
 
@@ -187,6 +187,7 @@ Categorie obbligatorie (spec §15) — una o più `test_*.py` ciascuna:
 | Data | Versione | Modifica |
 |---|---|---|
 | 2026-12-12 | 1.0 | Creazione piano. Decisioni confermate: Raspberry Pi 2, logging journald, `/health` senza API key. |
+| 2026-12-12 | 1.1 | **FASE 0 completata.** Creato `.gitignore`; `config.yaml` scoperto già committato e rimosso dal tracciamento (`git rm --cached`); creato `data/.gitkeep`; specifica e README aggiornati con le tre decisioni approvate. Verifiche superate: `git check-ignore`, validità YAML, assenza residui "Zero W". Modifiche pronte per il commit (non ancora committate). |
 
 
 

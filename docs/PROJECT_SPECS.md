@@ -2,18 +2,25 @@
 ## Specifica tecnica per sviluppo con VSCode e Cline
 
 **Versione:** 1.0  
-**Piattaforma:** Raspberry Pi Zero W  
+**Piattaforma:** Raspberry Pi 2  
 **Linguaggio:** Python 3  
 **Sensore:** DHT11  
 **Database:** SQLite  
 **Protocollo comunicazione:** MQTT  
 **Visualizzazione storico:** Grafana tramite API REST
 
+> **Deviazioni approvate (2026-12-12):**
+> - Hardware target **Raspberry Pi 2** al posto di Pi Zero W (pinout GPIO identico, nessuna incompatibilità bloccante; il Pi 2 non ha Wi-Fi onboard → Ethernet cablato o dongle USB).
+> - Logging gestito da **journald** (rotazione nativa): nessun file di log scritto sulla scheda SD; la directory `logs/` della struttura §14 non è necessaria.
+> - Endpoint **`/health` senza autenticazione** per il monitoring via VPN.
+>
+> Dettagli e tracciamento in `docs/IMPLEMENTATION_PLAN.md`.
+
 ---
 
 # 1. Obiettivo del progetto
 
-Realizzare un sistema autonomo di monitoraggio della temperatura e dell'umidità ambientale basato su Raspberry Pi Zero W.
+Realizzare un sistema autonomo di monitoraggio della temperatura e dell'umidità ambientale basato su Raspberry Pi 2.
 
 Il sistema deve:
 
@@ -31,7 +38,7 @@ Il database locale del Raspberry è l'archivio primario e permanente delle misur
 
 ## 2.1 Componenti
 
-- Raspberry Pi Zero W
+- Raspberry Pi 2 (rete: Ethernet onboard o dongle USB Wi-Fi)
 - Scheda microSD
 - Sensore DHT11
 - Alimentatore Raspberry Pi
@@ -39,7 +46,7 @@ Il database locale del Raspberry è l'archivio primario e permanente delle misur
 
 ## 2.2 Collegamento DHT11
 
-| DHT11 | Raspberry Pi Zero W |
+| DHT11 | Raspberry Pi 2 |
 |---|---|
 | VCC | 3.3V, pin fisico 1 |
 | DATA | GPIO4, pin fisico 7 |
@@ -365,7 +372,7 @@ Gestire correttamente timestamp con timezone esplicito e timestamp senza timezon
 
 ## 9.2 Sicurezza API
 
-Tutte le API, eccetto eventualmente un health check limitato, devono richiedere autenticazione.
+Tutte le API devono richiedere autenticazione, con l'eccezione approvata dell'endpoint `/health`, accessibile senza API key per il monitoring via VPN.
 
 Utilizzare header:
 
@@ -445,7 +452,7 @@ Livelli:
 
 Non registrare password, API key o credenziali.
 
-Prevedere rotazione dei log per evitare saturazione della scheda SD.
+La rotazione dei log è gestita da journald (rotazione nativa di systemd): nessun file di log scritto sulla scheda SD (scelta approvata).
 
 # 13. Avvio automatico
 

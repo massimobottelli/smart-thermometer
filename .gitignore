@@ -1,0 +1,21 @@
+# Configurazione locale con credenziali — usa config.yaml.example come template
+config.yaml
+
+# Dati locali (database SQLite) — si tiene traccia solo della directory
+data/*
+!data/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# File SQLite residui
+*.db
+*.db-wal
+*.db-shm
+
+# Varie
+.DS_Store
+.env

@@ -1,4 +1,4 @@
-# Smart Thermometer — Raspberry Pi Zero W
+# Smart Thermometer — Raspberry Pi 2
 
 ## Hardware
 
@@ -10,9 +10,13 @@ DHT11:
 
 Non collegare DATA a 5 V: i GPIO del Raspberry Pi lavorano a 3,3 V.
 
+## Rete
+
+Il **Raspberry Pi 2 non ha Wi-Fi integrato**: usare la porta Ethernet onboard oppure una dongle USB Wi-Fi (in tal caso configurare `wpa_supplicant` su Raspberry Pi OS).
+
 ## Installazione
 
-Testato come struttura per Raspberry Pi OS Lite. La libreria Adafruit segnala possibili letture non affidabili sul Raspberry Pi Zero: fare prove prolungate prima di considerare il sistema definitivo.
+Testato come struttura per Raspberry Pi OS Lite. La libreria Adafruit segnala possibili letture non affidabili sul Raspberry Pi: fare prove prolungate prima di considerare il sistema definitivo.
 
 ```bash
 sudo apt update
@@ -49,14 +53,14 @@ sudo journalctl -u smart-thermometer-api -f
 
 Verifica API dalla rete VPN:
 ```bash
-curl -H "X-API-Key: LA_TUA_API_KEY" http://IP_VPN_RASPBERRY:8000/health
+curl http://IP_VPN_RASPBERRY:8000/health
 curl -H "X-API-Key: LA_TUA_API_KEY" http://IP_VPN_RASPBERRY:8000/api/latest
 curl -H "X-API-Key: LA_TUA_API_KEY" "http://IP_VPN_RASPBERRY:8000/api/measurements?limit=100"
 ```
 
 ## API
 
-- `GET /health`
+- `GET /health` (nessuna API key richiesta)
 - `GET /api/latest`
 - `GET /api/measurements?start=2026-12-01T00:00:00Z&end=2026-12-02T00:00:00Z&limit=5000`
 
@@ -86,3 +90,5 @@ La query deve essere eseguita dal backend Grafana, non dal browser, così la chi
 - Il DHT11 ha risoluzione e accuratezza limitate; per misure più stabili valutare in futuro un sensore SHT31 o BME280.
 - La libreria Adafruit segnala esplicitamente che le letture sul Pi Zero possono essere inaffidabili. Se i test evidenziano errori frequenti, conviene passare a un sensore più moderno o a un microcontrollore dedicato per la lettura.
 - Non esporre la porta API 8000 su Internet pubblico. Consentire l'accesso solo tramite VPN e firewall.
+- I log sono gestiti da journald (`journalctl -u smart-thermometer -f`): rotazione nativa, nessun file di log scritto sulla SD.
+- La specifica tecnica è in `docs/PROJECT_SPECS.md`; il piano di implementazione con avanzamenti ed esiti è in `docs/IMPLEMENTATION_PLAN.md`.
