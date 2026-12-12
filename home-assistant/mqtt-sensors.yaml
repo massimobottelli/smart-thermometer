@@ -1,0 +1,25 @@
+mqtt:
+  sensor:
+    - name: "Raspberry01 Temperature"
+      unique_id: raspberry01_temperature
+      state_topic: "home/sensors/raspberry01/state"
+      value_template: "{{ value_json.temperature }}"
+      unit_of_measurement: "°C"
+      device_class: temperature
+      state_class: measurement
+      suggested_display_precision: 1
+      availability_topic: "home/sensors/raspberry01/availability"
+      payload_available: "online"
+      payload_not_available: "offline"
+
+    - name: "Raspberry01 Humidity"
+      unique_id: raspberry01_humidity
+      state_topic: "home/sensors/raspberry01/state"
+      value_template: "{{ value_json.humidity }}"
+      unit_of_measurement: "%"
+      device_class: humidity
+      state_class: measurement
+      suggested_display_precision: 0
+      availability_topic: "home/sensors/raspberry01/availability"
+      payload_available: "online"
+      payload_not_available: "offline"

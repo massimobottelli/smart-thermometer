@@ -1,0 +1,192 @@
+# Piano di Implementazione — Smart Thermometer
+
+**Documento di tracciamento avanzamenti**  
+**Versione:** 1.0  
+**Data creazione:** 2026-12-12  
+**Riferimento requisiti:** `docs/PROJECT_SPECS.md`
+
+---
+
+# 0. Decisioni confermate
+
+| # | Decisione | Scelta | Impatto |
+|---|---|---|---|
+| 1 | Hardware di deployment | **Raspberry Pi 2** | Deviazione dalla specifica (indicava Pi Zero W). Nessuna incompatibilità bloccante: header GPIO a 40 pin identico (GPIO4 = pin fisico 7, logica 3,3 V), ARMv7 con wheel precompilati per tutte le dipendenze, bit-banging DHT11 più affidabile grazie al quad-core. Attenzione: **nessun Wi-Fi onboard** → serve dongle USB Wi-Fi o Ethernet cablato. Aggiornare README e specifica. |
+| 2 | Logging | **journald** (rotazione nativa) | Niente `RotatingFileHandler` su SD (riduce usura e scritture). Le unit systemd scrivono già su journald. La sezione §12 della specifica (rotazione file) è soddisfatta dalla rotazione nativa di journald: documentare questa scelta. Nessuna directory `logs/` necessaria. |
+| 3 | Endpoint `/health` | **Senza API key** | Cambio richiesto in `app/api.py`: rimuovere `check_key` da `/health` per permettere monitoring leggero (es. da VPN). Tutti gli altri endpoint restano protetti da `X-API-Key`. |
+
+---
+
+# 1. Analisi di gap (stato iniziale)
+
+Stato alla data di creazione del piano. Il progetto è già parzialmente implementato.
+
+## Mancanze
+
+- [ ] `app/config.py` — Configuration Manager con validazione all'avvio (spec §3, §4). `app/common.py` carica YAML senza validazione e con percorso hardcoded `/opt/smart-thermometer/config.yaml`.
+- [ ] Directory `tests/` e suite di test (spec §15 richiede 12 categorie).
+- [ ] `.gitignore` — `config.yaml` (conterrà credenziali) è già nella working directory: **rischio di committare segreti, prioritario**.
+- [ ] Directory `data/` con `.gitkeep` (spec §14).
+- [ ] Riconciliazione naming specifica: `PROJECT_SPEC.md` (radice) vs `docs/PROJECT_SPECS.md`.
+
+## Difetti da correggere
+
+- [ ] **Bug timezone in `app/api.py`**: `start.astimezone()` su datetime senza timezone lo interpreta nel fuso locale del sistema, non come UTC (spec §9.1). Presente anche l'anti-pattern `__import__("datetime")`.
+- [ ] `app/api.py` carica config e apre il DB a livello di modulo → non testabile; serve override via env var (es. `SMART_THERMOMETER_CONFIG`).
+- [ ] Query SQL sparse in `api.py` anziché incapsulate in `Database` (spec §3, modularità).
+- [ ] Servizio API systemd con `ReadWritePaths=data`: l'API è di sola lettura, adeguare l'hardening.
+- [ ] Range di validazione sensore più ampio delle capacità fisiche del DHT11 (0–50 °C, 20–80% RH reale vs −10…60 °C nel codice): accettabile, ma da documentare.
+
+---
+
+# 2. Tracciamento fasi
+
+Legenda stato: `⬜ DA FARE` · `🟧 IN CORSO` · `✅ COMPLETATA` · `❌ BLOCCATA`
+
+| Fase | Descrizione | Stato | Esito / Note |
+|---|---|---|---|
+| FASE 0 | Allineamento specifica e struttura repo | ⬜ DA FARE | |
+| FASE 1 | Configuration Manager | ⬜ DA FARE | |
+| FASE 2 | Database Manager | ⬜ DA FARE | |
+| FASE 3 | Sensor Manager | ⬜ DA FARE | |
+| FASE 4 | Scheduler e logging | ⬜ DA FARE | |
+| FASE 5 | MQTT Publisher | ⬜ DA FARE | |
+| FASE 6 | API REST | ⬜ DA FARE | |
+| FASE 7 | Suite di test automatici | ⬜ DA FARE | |
+| FASE 8 | Configurazione Home Assistant | ⬜ DA FARE | |
+| FASE 9 | Documentazione Grafana | ⬜ DA FARE | |
+| FASE 10 | Installazione e deployment Raspberry Pi 2 | ⬜ DA FARE | |
+
+> Aggiornare la tabella a ogni fase completata, indicando data, esito (test superati / problemi rilevati) e ogni deviazione dalla specifica.
+
+---
+
+# 3. Dettaglio attività per fase
+
+## FASE 0 — Allineamento specifica e struttura repo
+
+- [ ] Creare `.gitignore` (`config.yaml`, `data/`, `__pycache__/`, `.venv/`, `*.db`, `*.db-wal`, `*.db-shm`) — **prima attività, protegge i segreti**.
+- [ ] Creare `data/.gitkeep`.
+- [ ] Aggiornare `docs/PROJECT_SPECS.md` e `README.md`: target hardware Raspberry Pi 2 (rete via Ethernet o dongle USB Wi-Fi), scelta logging journald, `/health` pubblico su VPN.
+- [ ] Registrare nel README la nota di naming su `PROJECT_SPECS.md`.
+
+**Criterio di accettazione:** `git status` non mostra file sensibili non tracciati in pericolo; documenti coerenti con le decisioni.
+
+## FASE 1 — Configuration Manager (`app/config.py`)
+
+- [ ] Nuovo modulo `config.py`: caricamento YAML + validazione schema completa (tipi, campi obbligatori, range: `interval_seconds` >= 30, `sensor_retries` >= 1, `retry_delay_seconds` >= 2, porta API/MQTT valida, `gpio_pin` tra i pin validi board `D`).
+- [ ] Errori espliciti nei log con nome del parametro mancante/invalido (spec §4).
+- [ ] Percorso config risolvibile: env var `SMART_THERMOMETER_CONFIG` → argomento CLI → default `./config.yaml`, fallback produzione `/opt/smart-thermometer/config.yaml`.
+- [ ] Refactor di `common.py` (mantenere compatibilità o sostituire le chiamate in `main.py`/`api.py`).
+
+**Criterio di accettazione:** config invalido → errore chiaro e uscita; config valido → dict pronto all'uso.
+
+## FASE 2 — Database Manager (`app/database.py`)
+
+- [ ] Incapsulare le query in `Database`: `get_latest()`, `get_measurements(start=None, end=None, limit=5000)`.
+- [ ] Mantenere WAL, `synchronous=NORMAL`, connessioni per-operazione, query parametrizzate (già corretti).
+- [ ] `api.py` consuma solo i metodi del manager.
+
+**Criterio di accettazione:** test di creazione schema, insert, ultima lettura, storico con range e concorrenza superati.
+
+## FASE 3 — Sensor Manager (`app/sensor.py`)
+
+- [ ] Revisione: guardia di import per eseguibilità su macchine di sviluppo senza `board`/`adafruit_dht` (i moduli non esistono su macOS; servono per i test FASE 7).
+- [ ] Rispetto del tempo minimo tra letture (>= 2 s tra tentativi, già garantito da `retry_delay_seconds`).
+- [ ] Nessun dato inventato in caso di fallimento dopo tutti i retry (già conforme: eccezione → ciclo successivo).
+
+**Criterio di accettazione:** test con mock del driver (lettura valida, valori fuori range, errore persistente) superati.
+
+## FASE 4 — Scheduler e logging (`app/main.py`)
+
+- [ ] Integrazione con il nuovo Configuration Manager e con la env var del percorso config.
+- [ ] Conferma logging su journald: livelli INFO/WARNING/ERROR/DEBUG come da spec §12; nessuna password/API key nei log.
+- [ ] Mantenere ciclo monotonic con gestione ritardi e SIGTERM (già conforme).
+
+**Criterio di accettazione:** servizio risponde a SIGTERM con arresto pulito; nessuna credenziale nei log.
+
+## FASE 5 — MQTT Publisher (`app/mqtt_publisher.py`)
+
+- [ ] Revisione: `is_connected()` può restituire stato non aggiornato — accettabile con QoS 0, documentare nel codice.
+- [ ] Conferma LWT su availability, riconnessione automatica, TLS, username/password, client id stabile (già conformi).
+- [ ] Assenza totale di code di recupero arretrato (già conforme — requisito architetturale inviolabile).
+
+**Criterio di accettazione:** test con broker mock: broker assente, ripristino connessione, verifica assenza di trasmissioni arretrate.
+
+## FASE 6 — API REST (`app/api.py`)
+
+- [ ] **Fix bug timezone**: datetime senza timezone → interpretato come UTC (spec §9.1); rimozione `__import__("datetime")`.
+- [ ] **`/health` senza API key** (decisione #3); tutti gli altri endpoint restano protetti con confronto sicuro `hmac.compare_digest`.
+- [ ] Config e DB iniettabili (env var) per testabilità; binding su host configurabile.
+- [ ] Ordinamento cronologico garantito su `/api/measurements`; campo `count` coerente.
+- [ ] Adeguare l'hardening del service API (accesso read-only al DB dove possibile).
+
+**Criterio di accettazione:** test di auth valida/errata, parametri invalidi, timezone naive, ultimo record, storico ordinato superati.
+
+## FASE 7 — Suite di test automatici (`tests/`)
+
+Dipendenze: `pytest`, `httpx` (per TestClient FastAPI) in `requirements-dev.txt`.
+
+Categorie obbligatorie (spec §15) — una o più `test_*.py` ciascuna:
+
+- [ ] `test_config.py`: 1) validazione parametri (valido/invalido/mancante).
+- [ ] `test_database.py`: 2) creazione database, 3) inserimento, 4) lettura ultima misurazione, 5) storico con intervallo temporale, 12) funzionamento concorrente API/database.
+- [ ] `test_api.py`: 6) auth valida, 7) auth errata (401), 8) parametri query (limit/zone), timezone naive → UTC.
+- [ ] `test_sensor_mock.py`: 9) sensore non disponibile (mock driver, nessun dato inventato).
+- [ ] `test_mqtt.py`: 10) broker non disponibile, 11) ripristino connessione, 12) verifica assenza di trasmissioni arretrate.
+
+**Criterio di accettazione:** `pytest` verde su macchina di sviluppo senza hardware DHT11 né broker reale (mock come da spec §15).
+
+## FASE 8 — Configurazione Home Assistant
+
+- [ ] Verifica `home-assistant/mqtt-sensors.yaml` contro la documentazione HA corrente (mqtt sensor, availability, value_template).
+- [ ] Verifica coerenza topic/payload con `mqtt_publisher.py`.
+
+**Criterio di accettazione:** sintassi YAML valida; entità `sensor.raspberry01_temperature` / `sensor.raspberry01_humidity` correttamente definite.
+
+## FASE 9 — Documentazione Grafana
+
+- [ ] Estendere la sezione Grafana del README: datasource Infinity, query backend (chiave non esposta al browser), esempi di query 24h e 7 giorni, mappatura campi `time`/`temperature`/`humidity`.
+- [ ] Opzionale (previa approvazione): dashboard JSON di esempio in `docs/grafana-dashboard.json`.
+
+**Criterio di accettazione:** istruzioni riproducibili sul server Grafana remoto via VPN.
+
+## FASE 10 — Installazione e deployment Raspberry Pi 2
+
+- [ ] README aggiornato per **Raspberry Pi 2**: installazione pacchetti, venv, utente di sistema `thermometer`, gruppo `gpio`.
+- [ ] Rete: Ethernet onboard **oppure** dongle USB Wi-Fi (il Pi 2 non ha Wi-Fi integrato) — istruzioni `wpa_supplicant` solo nel caso dongle.
+- [ ] Firewall: API 8000 e SSH raggiungibili solo via VPN (WireGuard/Tailscale); broker MQTT con TLS e autenticazione (già richiesto dalla spec §11).
+- [ ] Verifica finale: `systemctl enable --now` dei due servizi, riavvio e controllo autoripartenza, prova end-to-end (lettura → SQLite → MQTT → API → Grafana).
+
+**Criterio di accettazione:** criteri di completamento della specifica (§17) tutti soddisfatti.
+
+---
+
+# 4. Rischi tecnici aperti
+
+## 4.1 Sensore DHT11 — fattori di rischio
+
+1. **Protocollo single-wire timing-critical su Linux non-realtime:** letture bit-bang falliscono frequentemente (errori checksum), specie sotto carico CPU. Adafruit segnala l'inaffidabilità su Raspberry Pi in generale (mitigata dal quad-core del Pi 2). Mitigazione: retry configurabile con backoff (già in `sensor.py`).
+2. **Specifiche limitate:** accuratezza ±2 °C / ±5% RH, risoluzione 1 °C / 1% → i payload avranno sempre valori interi (gli esempi `21.5` della specifica non sono producibili da un DHT11). Range fisico 0–50 °C e 20–80% RH.
+3. **Frequenza di lettura:** max ~1 lettura/s, consigliati >= 2 s. `interval_seconds: 60` e `retry_delay_seconds: 2` sono sicuri.
+4. **Cablaggio:** pull-up 4,7–10 kΩ necessario se assente sul modulo (varianti 3/4 pin sul mercato, pinout non standard); mai 5 V sul DATA; niente hot-plug.
+5. **Impatto:** letture fallite ripetute → buchi nello storico (per design: nessun dato inventato). Monitorare il tasso di fallimento nei log.
+6. **Evoluzione consigliata:** SHT31/BME280 via I2C o microcontrollore dedicato — nessun intervento ora, design modulare già compatibile.
+
+## 4.2 Raspberry Pi 2 — note di compatibilità
+
+- Nessuna incompatibilità bloccante. GPIO/pinout identico allo Zero W per DHT11 su GPIO4.
+- ARMv7: wheel precompilati per tutte le dipendenze (pip non compila da sorgente).
+- **Wi-Fi assente**: prevedere Ethernet o dongle USB prima del deployment.
+- Raspberry Pi OS attuale supporta il Pi 2 (32-bit); monitorare le future release per il supporto ARMv7.
+
+---
+
+# 5. Registro modifiche piano
+
+| Data | Versione | Modifica |
+|---|---|---|
+| 2026-12-12 | 1.0 | Creazione piano. Decisioni confermate: Raspberry Pi 2, logging journald, `/health` senza API key. |
+
+
+

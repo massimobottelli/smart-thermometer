@@ -1,0 +1,88 @@
+# Smart Thermometer — Raspberry Pi Zero W
+
+## Hardware
+
+DHT11:
+- VCC -> 3V3 (pin fisico 1)
+- DATA -> GPIO4 (pin fisico 7)
+- GND -> GND (pin fisico 6)
+- Pull-up 4.7k–10k tra DATA e 3V3, se non già presente sul modulo.
+
+Non collegare DATA a 5 V: i GPIO del Raspberry Pi lavorano a 3,3 V.
+
+## Installazione
+
+Testato come struttura per Raspberry Pi OS Lite. La libreria Adafruit segnala possibili letture non affidabili sul Raspberry Pi Zero: fare prove prolungate prima di considerare il sistema definitivo.
+
+```bash
+sudo apt update
+sudo apt install -y python3-venv python3-dev build-essential libgpiod-dev
+sudo mkdir -p /opt/smart-thermometer
+sudo cp -r . /opt/smart-thermometer/
+sudo useradd --system --home /opt/smart-thermometer --shell /usr/sbin/nologin thermometer
+sudo usermod -aG gpio thermometer
+sudo chown -R thermometer:thermometer /opt/smart-thermometer
+cd /opt/smart-thermometer
+sudo -u thermometer python3 -m venv .venv
+sudo -u thermometer .venv/bin/pip install --upgrade pip
+sudo -u thermometer .venv/bin/pip install -r requirements.txt
+sudo cp config.yaml.example config.yaml
+sudo nano config.yaml
+```
+
+Compilare host, porta, credenziali MQTT, API key e intervallo. Non lasciare le credenziali di esempio.
+
+## Avvio
+
+```bash
+sudo cp systemd/*.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now smart-thermometer.service
+sudo systemctl enable --now smart-thermometer-api.service
+```
+
+Log:
+```bash
+sudo journalctl -u smart-thermometer -f
+sudo journalctl -u smart-thermometer-api -f
+```
+
+Verifica API dalla rete VPN:
+```bash
+curl -H "X-API-Key: LA_TUA_API_KEY" http://IP_VPN_RASPBERRY:8000/health
+curl -H "X-API-Key: LA_TUA_API_KEY" http://IP_VPN_RASPBERRY:8000/api/latest
+curl -H "X-API-Key: LA_TUA_API_KEY" "http://IP_VPN_RASPBERRY:8000/api/measurements?limit=100"
+```
+
+## API
+
+- `GET /health`
+- `GET /api/latest`
+- `GET /api/measurements?start=2026-12-01T00:00:00Z&end=2026-12-02T00:00:00Z&limit=5000`
+
+Le date sono ISO-8601. Le risposte sono JSON con array `data`, adatto a un datasource Grafana compatibile con JSON/Infinity.
+
+## Grafana
+
+Installare il datasource Infinity sul server Grafana. Configurare una query JSON/API verso:
+
+`http://IP_VPN_RASPBERRY:8000/api/measurements`
+
+Aggiungere l'header HTTP:
+`X-API-Key: LA_TUA_API_KEY`
+
+Impostare il parser JSON e il root selector `data`. Mappare:
+- `time` come campo temporale
+- `temperature` come numerico
+- `humidity` come numerico
+
+La query deve essere eseguita dal backend Grafana, non dal browser, così la chiave API non viene esposta al client.
+
+## Note operative
+
+- MQTT usa QoS 0 e retained state: vengono pubblicati solo i valori correnti mentre il broker è connesso.
+- Il topic availability è retained e usa Last Will `offline`.
+- Il database non viene mai svuotato automaticamente.
+- Il DHT11 ha risoluzione e accuratezza limitate; per misure più stabili valutare in futuro un sensore SHT31 o BME280.
+- La libreria Adafruit segnala esplicitamente che le letture sul Pi Zero possono essere inaffidabili. Se i test evidenziano errori frequenti, conviene passare a un sensore più moderno o a un microcontrollore dedicato per la lettura.
+- Non esporre la porta API 8000 su Internet pubblico. Consentire l'accesso solo tramite VPN e firewall.

@@ -1,0 +1,21 @@
+[Unit]
+Description=Smart Thermometer acquisition and MQTT service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=thermometer
+Group=thermometer
+SupplementaryGroups=gpio
+WorkingDirectory=/opt/smart-thermometer
+ExecStart=/opt/smart-thermometer/.venv/bin/python -m app.main
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/smart-thermometer/data
+
+[Install]
+WantedBy=multi-user.target

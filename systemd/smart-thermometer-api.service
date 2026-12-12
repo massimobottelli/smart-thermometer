@@ -1,0 +1,20 @@
+[Unit]
+Description=Smart Thermometer read-only API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=thermometer
+Group=thermometer
+WorkingDirectory=/opt/smart-thermometer
+ExecStart=/opt/smart-thermometer/.venv/bin/uvicorn app.api:app --host 0.0.0.0 --port 8000
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/smart-thermometer/data
+
+[Install]
+WantedBy=multi-user.target
