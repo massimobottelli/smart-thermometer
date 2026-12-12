@@ -435,6 +435,8 @@ Non esporre direttamente:
 - SSH senza protezioni.
 - Broker MQTT senza autenticazione e TLS.
 
+Eccezione LAN consentita: un broker raggiungibile **solo** in rete locale con autenticazione (senza TLS: `mqtt.tls: false`, porta 1883) è accettabile, purché mai esposto su Internet; il TLS resta obbligatorio quando il transito attraversa reti non fidate (spec §7.3).
+
 L'indirizzo MQTT deve essere raggiungibile dal Raspberry.
 
 Se MQTT e API utilizzano reti differenti, gestire separatamente i rispettivi indirizzi.
