@@ -27,6 +27,7 @@ Comandi:
   stop       ferma l'API
   status     mostra lo stato del processo API
   health     verifica l'endpoint /health
+  latest     mostra l'ultima lettura di temperatura e umidità
   clean-db   cancella il database (chiede conferma: digitare YES)
   help       mostra questo aiuto
 
@@ -138,6 +139,52 @@ cmd_health() {
     fi
 }
 
+# Chiave API letta da config.yaml (serve per /api/latest via API).
+api_key_from_config() {
+    local cfg
+    cfg="$(config_file)"
+    if [[ ! -x "$VENV/bin/python" ]]; then return 1; fi
+    "$VENV/bin/python" -c \
+        'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["api"]["api_key"])' \
+        "$cfg" 2>/dev/null
+}
+
+cmd_latest() {
+    local pid db key
+    if pid="$(api_pid)"; then
+        # API attiva: interroga l'endpoint (verifica anche autenticazione e DB).
+        key="$(api_key_from_config)" || die "impossibile leggere api.api_key da $(config_file)"
+        curl -fsS --max-time 5 -H "X-API-Key: $key" \
+            "http://$API_HOST:$API_PORT/api/latest" 2>/dev/null \
+            | "$VENV/bin/python" -c '
+import json, sys
+data = json.load(sys.stdin)["data"]
+if data is None:
+    print("Nessuna misurazione presente nel database.")
+else:
+    print("Ultima lettura: %s — temperatura %s °C, umidità %s %%" % (
+        data["timestamp"], data["temperature"], data["humidity"]))
+' || die "l'API non ha risposto (PID $pid): verificare con './manage.sh health'"
+    else
+        # API ferma: lettura diretta dal database SQLite (WAL: nessun conflitto).
+        db="$(db_path)"
+        if [[ ! -f "$db" ]]; then
+            echo "Nessuna misurazione presente (database $db inesistente)."
+            return 0
+        fi
+        (cd "$PROJECT_DIR" && "$VENV/bin/python" -c '
+import sys
+from app.database import Database
+row = Database(sys.argv[1]).get_latest()
+if row is None:
+    print("Nessuna misurazione presente nel database.")
+else:
+    print("Ultima lettura: %s — temperatura %s °C, umidità %s %%" % (
+        row["timestamp"], row["temperature"], row["humidity"]))
+' "$db")
+    fi
+}
+
 cmd_clean_db() {
     local db answer size pid
     if pid="$(api_pid)"; then
@@ -168,6 +215,7 @@ main() {
         stop)     cmd_stop ;;
         status)   cmd_status ;;
         health)   cmd_health ;;
+        latest)   cmd_latest ;;
         clean-db) cmd_clean_db ;;
         help|-h|--help) usage ;;
         *) usage >&2; exit 1 ;;
