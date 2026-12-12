@@ -1,62 +1,92 @@
+"""API REST per Grafana (spec §9).
+
+- /health: stato del servizio, senza autenticazione (decisione approvata);
+- /api/latest, /api/measurements: protetti da header X-API-Key con confronto
+  sicuro (hmac.compare_digest);
+- i timestamp senza timezone sono interpretati come UTC (spec §9.1).
+"""
+
+from __future__ import annotations
+
 import hmac
-from datetime import datetime
+import logging
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import FastAPI, Header, HTTPException, Query
-from app.common import load_config
-from app.database import Database
 
-cfg = load_config()
-db = Database(cfg["database"]["path"])
-API_KEY = cfg["api"]["api_key"]
+from app.common import ConfigError, load_config
+from app.database import DEFAULT_LIMIT, MAX_LIMIT, Database
 
-app = FastAPI(title="Smart Thermometer API", version="1.0.0")
+log = logging.getLogger("smart-thermometer.api")
 
-def check_key(x_api_key: Optional[str]):
-    if not x_api_key or not hmac.compare_digest(x_api_key, API_KEY):
-        raise HTTPException(status_code=401, detail="API key non valida")
 
-@app.get("/health")
-def health(x_api_key: Optional[str] = Header(default=None)):
-    check_key(x_api_key)
-    return {"status": "ok"}
+def normalize_utc(dt: datetime) -> str:
+    """Datetime → stringa ISO 8601 UTC nel formato salvato nel database.
 
-@app.get("/api/latest")
-def latest(x_api_key: Optional[str] = Header(default=None)):
-    check_key(x_api_key)
-    with db.connect() as con:
-        row = con.execute("""
-            SELECT id, timestamp, temperature, humidity
-            FROM measurements ORDER BY id DESC LIMIT 1
-        """).fetchone()
-    return {"data": dict(row) if row else None}
+    I datetime senza timezone sono interpretati come UTC (spec §9.1).
+    """
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc).isoformat(timespec="seconds")
 
-@app.get("/api/measurements")
-def measurements(
-    start: Optional[datetime] = Query(default=None, description="Inizio intervallo ISO-8601"),
-    end: Optional[datetime] = Query(default=None, description="Fine intervallo ISO-8601"),
-    limit: int = Query(default=5000, ge=1, le=20000),
-    x_api_key: Optional[str] = Header(default=None),
-):
-    check_key(x_api_key)
-    clauses = []
-    params = []
-    if start:
-        clauses.append("timestamp >= ?")
-        params.append(start.astimezone().astimezone(__import__("datetime").timezone.utc).isoformat(timespec="seconds"))
-    if end:
-        clauses.append("timestamp <= ?")
-        params.append(end.astimezone().astimezone(__import__("datetime").timezone.utc).isoformat(timespec="seconds"))
 
-    where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
-    params.append(limit)
+def create_app(cfg: dict | None = None, db: Database | None = None) -> FastAPI:
+    """Crea l'applicazione API.
 
-    with db.connect() as con:
-        rows = con.execute(
-            f"""SELECT id, timestamp AS time, temperature, humidity
-                FROM measurements{where}
-                ORDER BY timestamp ASC LIMIT ?""",
-            params,
-        ).fetchall()
+    `cfg` e `db` sono iniettabili per i test automatici; in produzione
+    vengono caricati dalla configurazione risolta da `app.config`.
+    """
+    if cfg is None:
+        cfg = load_config()
+    if db is None:
+        db = Database(cfg["database"]["path"])
+    api_key = cfg["api"]["api_key"]
 
-    return {"data": [dict(row) for row in rows], "count": len(rows)}
+    app = FastAPI(title="Smart Thermometer API", version="1.0.0")
+
+    def check_key(x_api_key: Optional[str]):
+        if not x_api_key or not hmac.compare_digest(x_api_key, api_key):
+            raise HTTPException(status_code=401, detail="API key non valida")
+
+    @app.get("/health")
+    def health():
+        """Stato del servizio: nessuna API key richiesta (decisione approvata)."""
+        return {"status": "ok"}
+
+    @app.get("/api/latest")
+    def latest(x_api_key: Optional[str] = Header(default=None)):
+        check_key(x_api_key)
+        return {"data": db.get_latest()}
+
+    @app.get("/api/measurements")
+    def measurements(
+        start: Optional[datetime] = Query(
+            default=None, description="Inizio intervallo ISO-8601 (naive → UTC)"
+        ),
+        end: Optional[datetime] = Query(
+            default=None, description="Fine intervallo ISO-8601 (naive → UTC)"
+        ),
+        limit: int = Query(default=DEFAULT_LIMIT, ge=1, le=MAX_LIMIT),
+        x_api_key: Optional[str] = Header(default=None),
+    ):
+        check_key(x_api_key)
+        rows = db.get_measurements(
+            start=normalize_utc(start) if start else None,
+            end=normalize_utc(end) if end else None,
+            limit=limit,
+        )
+        return {"count": len(rows), "data": rows}
+
+    return app
+
+
+# Applicazione di livello modulo per uvicorn (systemd: app.api:app).
+# In ambienti senza configurazione valida (es. test automatici) l'import non
+# fallisce: app resta None e uvicorn riporterà un errore esplicito all'avvio.
+try:
+    app = create_app()
+except (ConfigError, OSError) as exc:
+    log.error("Impossibile inizializzare l'API: %s", exc)
+    app = None
+

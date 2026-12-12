@@ -53,6 +53,9 @@ class MqttPublisher:
         self.client.loop_start()
 
     def publish(self, timestamp: str, temperature: float, humidity: float):
+        # NOTA (spec §7.4): is_connected() riflette l'ultimo stato noto del
+        # network loop e può essere non aggiornato; con QoS 0 l'esito resta
+        # best-effort e comunque non viene mai creata una coda di messaggi.
         if not self.client or not self.client.is_connected():
             return False
 

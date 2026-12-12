@@ -14,6 +14,8 @@ RestartSec=5
 NoNewPrivileges=true
 ProtectSystem=full
 ProtectHome=true
+# WAL richiede accesso in scrittura alla directory data (file -wal/-shm
+# condivisi con il servizio di acquisizione): il filesystem non può essere ReadOnly.
 ReadWritePaths=/opt/smart-thermometer/data
 
 [Install]
