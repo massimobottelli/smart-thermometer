@@ -142,3 +142,4 @@ Esempi di query statiche equivalenti:
 - Non esporre la porta API 8000 su Internet pubblico. Consentire l'accesso solo tramite VPN e firewall.
 - I log sono gestiti da journald (`journalctl -u smart-thermometer -f`): rotazione nativa, nessun file di log scritto sulla SD.
 - La specifica tecnica è in `docs/PROJECT_SPECS.md`; il piano di implementazione con avanzamenti ed esiti è in `docs/IMPLEMENTATION_PLAN.md`.
+- Se il broker MQTT usa un certificato emesso per un hostname (es. Let's Encrypt), impostare `mqtt.host` sull'hostname e non sull'IP: se il DNS pubblico non punta al server locale, aggiungere una voce in `/etc/hosts` sul Pi (es. `192.168.1.125 proxmox.example.it`).

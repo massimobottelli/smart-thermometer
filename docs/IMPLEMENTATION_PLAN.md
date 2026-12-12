@@ -55,7 +55,7 @@ Legenda stato: `⬜ DA FARE` · `🟧 IN CORSO` · `✅ COMPLETATA` · `❌ BLOC
 | FASE 7 | Suite di test automatici | ✅ COMPLETATA | 2026-12-12 — 12 categorie §15 coperte da 5 file di test (config 13, database 7, api 9, sensore 5, mqtt 6) = **40/40 passati** su macOS senza hardware DHT11 né broker reale (tutto mockato). Dipendenze dev in `requirements-dev.txt`. |
 | FASE 8 | Configurazione Home Assistant | ✅ COMPLETATA | 2026-12-12 — `mqtt-sensors.yaml` aggiornato al formato availability a lista (documentazione HA corrente, `availability_topic` non più usato con il nuovo formato); topic/payload coerenti con `mqtt_publisher.py` (state/availability, online/offline); YAML validato. |
 | FASE 9 | Documentazione Grafana | ✅ COMPLETATA | 2026-12-12 — README esteso: query con finestra temporale dinamica (`${__from:date:iso}`/`${__to:date:iso}`), esempi 24h/7 giorni, struttura dashboard prevista (Stat attuali, Time series, min/max/media, tabella). Dashboard JSON di esempio non realizzata (opzionale, richiede approvazione). |
-| FASE 10 | Installazione e deployment Raspberry Pi 2 | ⬜ DA FARE | |
+| FASE 10 | Installazione e deployment Raspberry Pi 2 | 🟧 IN CORSO | 2026-12-12 — Deployment eseguito via SSH dal Mac. Completato: pacchetti sistema (libgpiod-dev), utente `thermometer` + gruppo gpio, venv (aggiunto binding `gpiod` a requirements.txt — richiesto da Blinka sul Pi), config validato, servizi systemd attivi/enabled, API verificata sul Pi (`/health`, `/api/latest`, 401). Rete: dongle USB Wi-Fi (wlan0). Risolti sul campo: host broker MQTT corretto (era l'IP del Pi stesso) → hostname `proxmox.massimobottelli.it` via `/etc/hosts` per la validazione TLS. **Aperti**: (1) certificato Let's Encrypt del broker scaduto — rinnovo lato Proxmox in corso; (2) sensore DHT11 non risponde su nessun pin (sospetto contatto/saldature) — da sistemare fisicamente, il servizio continua a riprovare senza inventare dati; (3) test finale di riavvio e firewall in sospeso. |
 
 > Aggiornare la tabella a ogni fase completata, indicando data, esito (test superati / problemi rilevati) e ogni deviazione dalla specifica.
 
@@ -153,10 +153,10 @@ Categorie obbligatorie (spec §15) — una o più `test_*.py` ciascuna:
 
 ## FASE 10 — Installazione e deployment Raspberry Pi 2
 
-- [ ] README aggiornato per **Raspberry Pi 2**: installazione pacchetti, venv, utente di sistema `thermometer`, gruppo `gpio`.
-- [ ] Rete: Ethernet onboard **oppure** dongle USB Wi-Fi (il Pi 2 non ha Wi-Fi integrato) — istruzioni `wpa_supplicant` solo nel caso dongle.
-- [ ] Firewall: API 8000 e SSH raggiungibili solo via VPN (WireGuard/Tailscale); broker MQTT con TLS e autenticazione (già richiesto dalla spec §11).
-- [ ] Verifica finale: `systemctl enable --now` dei due servizi, riavvio e controllo autoripartenza, prova end-to-end (lettura → SQLite → MQTT → API → Grafana).
+- [x] README aggiornato per **Raspberry Pi 2**: installazione pacchetti, venv, utente di sistema `thermometer`, gruppo `gpio`. → FASE 0 + note TLS/MQTT del deployment.
+- [x] Rete: Ethernet onboard **oppure** dongle USB Wi-Fi (il Pi 2 non ha Wi-Fi integrato) — istruzioni `wpa_supplicant` solo nel caso dongle. → Attivo via dongle USB Wi-Fi (wlan0).
+- [ ] Firewall: API 8000 e SSH raggiungibili solo via VPN (WireGuard/Tailscale); broker MQTT con TLS e autenticazione (già richiesto dalla spec §11). → TLS in attesa del rinnovo del certificato broker.
+- [ ] Verifica finale: `systemctl enable --now` dei due servizi, riavvio e controllo autoripartenza, prova end-to-end (lettura → SQLite → MQTT → API → Grafana). → Servizi attivi; restano riavvio e prova end-to-end.
 
 **Criterio di accettazione:** criteri di completamento della specifica (§17) tutti soddisfatti.
 
@@ -193,6 +193,7 @@ Categorie obbligatorie (spec §15) — una o più `test_*.py` ciascuna:
 | 2026-12-12 | 1.4 | **Correzione post-fase emersa dal test locale.** Con `SMART_THERMOMETER_CONFIG` puntato a un file inesistente, uvicorn partiva comunque (app=None) e rispondeva 500 a ogni richiesta. Fix: avvio fail-fast con `uvicorn --factory app.api:create_app` (config invalida → uvicorn non parte, errore esplicito) — aggiornato service systemd e README. Aggiunto `tools/seed_db.py` (7 giorni di misurazioni simulate DHT11) e sezione "Test locale" nel README. Verificato end-to-end su macOS: `/health`, `/api/latest`, `/api/measurements`, fail-fast. |
 | 2026-12-12 | 1.5 | **Tool di gestione locale.** Creato `manage.sh` (avvio API in background con PID file e log, `status`, `health`, `clean-db` con conferma `YES` e blocco se l'API è attiva, `stop` con SIGKILL di riserva). Verificato end-to-end: start → health OK, rifiuto clean-db con API attiva, annullamento con risposta errata, cancellazione con YES, riavvio con DB re-seedato. Documentato nel README (sezione "Script di gestione"). |
 | 2026-12-12 | 1.6 | **Comando `latest` in `manage.sh`.** Mostra l'ultima lettura di temperatura e umidità: se l'API è attiva interroga `/api/latest` con la chiave letta da `config.yaml` (verifica autenticazione e stack completo), altrimenti legge direttamente dal database SQLite (WAL: nessun conflitto). Verificati entrambi i percorsi con API attiva e ferma. |
+| 2026-12-12 | 1.7 | **FASE 10 in corso (deployment su Pi 2 via SSH).** Completati: ambiente (utente, venv, permessi), config di produzione validato, servizi systemd attivi, API verificata end-to-end sul Pi. Scoperte sul campo: binding `gpiod` necessario su Raspberry Pi OS (aggiunto a requirements.txt); host broker MQTT era l'IP del Pi stesso → corretto in hostname+`/etc/hosts` per il TLS. In sospeso: rinnovo certificato Let's Encrypt scaduto (lato Proxmox), sensore DHT11 non responsivo (contatto fisico), test riavvio finale. |
 
 
 

@@ -1,5 +1,7 @@
 adafruit-blinka
 adafruit-circuitpython-dht
+# Binding GPIO richiesto da Blinka su Raspberry Pi OS (Linux); inerte altrove.
+gpiod>=2.2.2,<3
 paho-mqtt>=2.1,<3
 PyYAML>=6,<7
 fastapi>=0.115,<1
