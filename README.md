@@ -98,7 +98,7 @@ Il percorso del database è letto da `config.yaml`; `clean-db` si rifiuta di pro
 
 ⚠️ **Sul Raspberry Pi in produzione non usare `./manage.sh start`**: i servizi sono gestiti da systemd (`sudo systemctl start/restart smart-thermometer-api`). Lo script lo rileva da solo e rifiuta l'avvio — un secondo processo uvicorn confligge sulla porta e apre il database come utente sbagliato, corrompendo i permessi dei file WAL (diagnostica completa nel piano, v1.14).
 
-**Setup directory dati su Pi (una tantum)**: `sudo chmod g+s /opt/smart-thermometer/data` — il bit setgid fa ereditare il gruppo `thermometer` a ogni file creato (inclusi i WAL ricreati da letture di altri utenti); insieme all'`umask 0007` di `manage.sh` e dei service, i file WAL restano sempre scrivibili dal gruppo, chiunque li (ri)crei (piano v1.15).
+**Setup directory dati su Pi (una tantum)**: `sudo chmod g+s /opt/smart-thermometer/data` e `sudo chmod g+w /opt/smart-thermometer/data/measurements.db` — il bit setgid fa ereditare il gruppo `thermometer` a ogni file creato, e SQLite crea i file WAL con gli stessi permessi del file DB (per questo il DB stesso deve essere scrivibile dal gruppo); insieme all'`umask 0007` di `manage.sh` e dei service, i file WAL restano sempre scrivibili dal gruppo, chiunque li (ri)crei (piano v1.15-1.16).
 
 ## Grafana
 
