@@ -1,0 +1,177 @@
+#!/usr/bin/env bash
+#
+# manage.sh — gestione locale del sistema Smart Thermometer (macchina di sviluppo).
+#
+# Su Raspberry Pi i servizi sono gestiti da systemd (systemctl): questo script
+# serve per avviare/fermare l'API REST sulla macchina di sviluppo.
+
+set -euo pipefail
+
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+VENV="$PROJECT_DIR/.venv"
+PID_FILE="${SMART_THERMOMETER_PID_FILE:-/tmp/smart-thermometer-api.pid}"
+LOG_FILE="${SMART_THERMOMETER_LOG_FILE:-/tmp/smart-thermometer-api.log}"
+API_HOST="${SMART_THERMOMETER_API_HOST:-127.0.0.1}"
+API_PORT="${SMART_THERMOMETER_API_PORT:-8000}"
+
+die() { echo "ERRORE: $*" >&2; exit 1; }
+
+usage() {
+    cat <<'EOF'
+manage.sh — gestione locale del sistema Smart Thermometer
+
+Uso: ./manage.sh COMANDO
+
+Comandi:
+  start      avvia l'API REST in background
+  stop       ferma l'API
+  status     mostra lo stato del processo API
+  health     verifica l'endpoint /health
+  clean-db   cancella il database (chiede conferma: digitare YES)
+  help       mostra questo aiuto
+
+Variabili d'ambiente opzionali:
+  SMART_THERMOMETER_CONFIG      percorso del file di configurazione
+  SMART_THERMOMETER_API_HOST    host dell'API (default 127.0.0.1)
+  SMART_THERMOMETER_API_PORT    porta dell'API (default 8000)
+
+Nota: su Raspberry Pi usare systemctl; qui gira solo l'API REST,
+il ciclo di acquisizione richiede l'hardware DHT11.
+EOF
+}
+
+config_file() {
+    echo "${SMART_THERMOMETER_CONFIG:-$PROJECT_DIR/config.yaml}"
+}
+
+# PID del processo API se attivo, altrimenti exit code non nullo.
+api_pid() {
+    if [[ ! -f "$PID_FILE" ]]; then return 1; fi
+    local pid
+    pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+    if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+        echo "$pid"
+    else
+        return 1
+    fi
+}
+
+# Percorso del database letto da config.yaml (o default), assoluto.
+db_path() {
+    local cfg db=""
+    cfg="$(config_file)"
+    if [[ -f "$cfg" && -x "$VENV/bin/python" ]]; then
+        db="$("$VENV/bin/python" -c \
+            'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["database"]["path"])' \
+            "$cfg" 2>/dev/null || true)"
+    fi
+    if [[ -z "$db" ]]; then db="./data/measurements.db"; fi
+    case "$db" in
+        /*) printf '%s\n' "$db" ;;
+        *)  printf '%s/%s\n' "$PROJECT_DIR" "$db" ;;
+    esac
+}
+
+cmd_start() {
+    [[ -d "$VENV" ]] || die "venv non trovato ($VENV): creare con 'python3 -m venv .venv'"
+    [[ -x "$VENV/bin/uvicorn" ]] || die "uvicorn non installato: .venv/bin/pip install uvicorn"
+    local pid
+    if pid="$(api_pid)"; then
+        die "l'API è già in esecuzione (PID $pid): usare './manage.sh stop' prima di riavviare"
+    fi
+    echo "Avvio API su http://$API_HOST:$API_PORT ..."
+    cd "$PROJECT_DIR"
+    nohup "$VENV/bin/uvicorn" --factory app.api:create_app \
+        --host "$API_HOST" --port "$API_PORT" > "$LOG_FILE" 2>&1 &
+    echo $! > "$PID_FILE"
+    sleep 2
+    if pid="$(api_pid)"; then
+        echo "API avviata (PID $pid). Log: $LOG_FILE"
+        if ! cmd_health; then
+            echo "AVVISO: /health non risponde ancora — l'avvio può richiedere qualche secondo." >&2
+        fi
+    else
+        rm -f "$PID_FILE"
+        die "l'API non è rimasta attiva: controllare il log $LOG_FILE (config valida?)"
+    fi
+}
+
+cmd_stop() {
+    local pid
+    if ! pid="$(api_pid)"; then
+        rm -f "$PID_FILE"
+        echo "L'API non è in esecuzione."
+        return 0
+    fi
+    echo "Arresto API (PID $pid)..."
+    kill "$pid" 2>/dev/null || true
+    local _ 
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        if ! kill -0 "$pid" 2>/dev/null; then break; fi
+        sleep 0.5
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+        echo "Il processo non è uscito: forzo con SIGKILL." >&2
+        kill -9 "$pid" 2>/dev/null || true
+    fi
+    rm -f "$PID_FILE"
+    echo "API arrestata."
+}
+
+cmd_status() {
+    local pid
+    if pid="$(api_pid)"; then
+        echo "API in esecuzione: PID $pid (http://$API_HOST:$API_PORT)"
+    else
+        echo "API non in esecuzione."
+        return 1
+    fi
+}
+
+cmd_health() {
+    local url="http://$API_HOST:$API_PORT/health" body
+    if body="$(curl -fsS --max-time 5 "$url" 2>/dev/null)"; then
+        echo "OK $url → $body"
+    else
+        echo "ERRORE: nessuna risposta da $url (API avviata? './manage.sh status')" >&2
+        return 1
+    fi
+}
+
+cmd_clean_db() {
+    local db answer size pid
+    if pid="$(api_pid)"; then
+        die "l'API è in esecuzione (PID $pid): fermarla prima con './manage.sh stop'."
+    fi
+    db="$(db_path)"
+    if [[ ! -f "$db" ]]; then
+        echo "Nessun database da cancellare: $db non esiste."
+        return 0
+    fi
+    size="$(du -h "$db" | cut -f1)"
+    echo "Database: $db ($size su disco)"
+    echo "ATTENZIONE: tutte le misurazioni salvate verranno eliminate definitivamente."
+    printf 'Digitare YES per confermare: '
+    read -r answer
+    if [[ "$answer" != "YES" ]]; then
+        echo "Operazione annullata."
+        return 1
+    fi
+    rm -f "$db" "$db-wal" "$db-shm"
+    echo "Database eliminato."
+}
+
+main() {
+    local cmd="${1:-help}"
+    case "$cmd" in
+        start)    cmd_start ;;
+        stop)     cmd_stop ;;
+        status)   cmd_status ;;
+        health)   cmd_health ;;
+        clean-db) cmd_clean_db ;;
+        help|-h|--help) usage ;;
+        *) usage >&2; exit 1 ;;
+    esac
+}
+
+main "$@"
