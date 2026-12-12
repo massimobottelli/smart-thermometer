@@ -7,6 +7,12 @@
 
 set -euo pipefail
 
+# Qualsiasi file creato da questo script (inclusi i WAL di SQLite quando
+# legge il DB di produzione come utente del gruppo thermometer) resta
+# accessibile in lettura/scrittura al gruppo: evita di rompere il servizio
+# che gira come utente 'thermometer'.
+umask 0007
+
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VENV="$PROJECT_DIR/.venv"
 PID_FILE="${SMART_THERMOMETER_PID_FILE:-/tmp/smart-thermometer-api.pid}"
