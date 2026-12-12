@@ -1,8 +1,16 @@
-from pathlib import Path
-import yaml
+"""Punto di accesso alla configurazione (modalità di compatibilità).
 
-CONFIG_PATH = Path("/opt/smart-thermometer/config.yaml")
+Il caricamento e la validazione sono implementati dal Configuration Manager
+in `app.config` (spec §3, §4). Questo modulo mantiene le firme usate da
+`main.py` e `api.py`.
+"""
 
-def load_config():
-    with CONFIG_PATH.open("r", encoding="utf-8") as f:
-        return yaml.safe_load(f)
+from app.config import (  # noqa: F401
+    ENV_VAR,
+    ConfigError,
+    load_config,
+    resolve_config_path,
+)
+
+__all__ = ["ENV_VAR", "ConfigError", "load_config", "resolve_config_path"]
+

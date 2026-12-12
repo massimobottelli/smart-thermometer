@@ -1,9 +1,10 @@
 import logging
 import signal
+import sys
 import time
 from datetime import datetime, timezone
 
-from app.common import load_config
+from app.common import ConfigError, load_config
 from app.database import Database
 from app.sensor import DHT11Sensor
 from app.mqtt_publisher import MqttPublisher
@@ -24,7 +25,12 @@ def main():
     signal.signal(signal.SIGTERM, stop_handler)
     signal.signal(signal.SIGINT, stop_handler)
 
-    cfg = load_config()
+    try:
+        cfg = load_config()
+    except ConfigError as exc:
+        log.error("Configurazione non valida: %s", exc)
+        sys.exit(1)
+
     db = Database(cfg["database"]["path"])
     sensor = DHT11Sensor(cfg["device"]["gpio_pin"])
     mqtt_pub = MqttPublisher(cfg["mqtt"])

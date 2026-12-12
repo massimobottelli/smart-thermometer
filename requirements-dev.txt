@@ -1,0 +1,3 @@
+# Dipendenze per sviluppo e test automatici (non richieste in produzione)
+pytest>=8,<9
+httpx>=0.27,<1

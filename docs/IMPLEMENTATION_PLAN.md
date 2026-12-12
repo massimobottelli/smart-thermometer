@@ -23,7 +23,7 @@ Stato alla data di creazione del piano. Il progetto è già parzialmente impleme
 
 ## Mancanze
 
-- [ ] `app/config.py` — Configuration Manager con validazione all'avvio (spec §3, §4). `app/common.py` carica YAML senza validazione e con percorso hardcoded `/opt/smart-thermometer/config.yaml`.
+- [x] `app/config.py` — Configuration Manager con validazione all'avvio (spec §3, §4). `app/common.py` carica YAML senza validazione e con percorso hardcoded `/opt/smart-thermometer/config.yaml`. → FASE 1: creato `app/config.py`; `common.py` ora è un shim; validazione completa con errori espliciti.
 - [ ] Directory `tests/` e suite di test (spec §15 richiede 12 categorie).
 - [x] `.gitignore` — `config.yaml` (conterrà credenziali) è già nella working directory: **rischio di committare segreti, prioritario**. → FASE 0: risolto; il file era già tracciato, rimosso dall'indice con `git rm --cached` e ignorato.
 - [x] Directory `data/` con `.gitkeep` (spec §14). → FASE 0: creata con `.gitkeep` tracciato.
@@ -46,7 +46,7 @@ Legenda stato: `⬜ DA FARE` · `🟧 IN CORSO` · `✅ COMPLETATA` · `❌ BLOC
 | Fase | Descrizione | Stato | Esito / Note |
 |---|---|---|---|
 | FASE 0 | Allineamento specifica e struttura repo | ✅ COMPLETATA | 2026-12-12 — `.gitignore` creato; `config.yaml` (era già committato nel repo) rimosso dal tracciamento con `git rm --cached` e ora ignorato (verificato con `git check-ignore`); `data/.gitkeep` creato; specifica e README aggiornati (Pi 2, journald, `/health` senza key) con nota deviazioni. Verifiche: YAML validi (config, example, HA), nessun residuo "Zero W" fuorviante nei documenti. |
-| FASE 1 | Configuration Manager | ⬜ DA FARE | |
+| FASE 1 | Configuration Manager | ✅ COMPLETATA | 2026-12-12 — Creato `app/config.py` (risoluzione percorso: CLI → env var `SMART_THERMOMETER_CONFIG` → `./config.yaml` → `/opt/...`; validazione completa con elenco di tutti gli errori e nome parametro esplicito). `common.py` convertito in shim di compatibilità; `main.py` gestisce `ConfigError` con uscita esplicita. Test: 13/13 passati (`tests/test_config.py`); `config.yaml.example` e `config.yaml` validati; tutti i moduli compilano. |
 | FASE 2 | Database Manager | ⬜ DA FARE | |
 | FASE 3 | Sensor Manager | ⬜ DA FARE | |
 | FASE 4 | Scheduler e logging | ⬜ DA FARE | |
@@ -74,10 +74,10 @@ Legenda stato: `⬜ DA FARE` · `🟧 IN CORSO` · `✅ COMPLETATA` · `❌ BLOC
 
 ## FASE 1 — Configuration Manager (`app/config.py`)
 
-- [ ] Nuovo modulo `config.py`: caricamento YAML + validazione schema completa (tipi, campi obbligatori, range: `interval_seconds` >= 30, `sensor_retries` >= 1, `retry_delay_seconds` >= 2, porta API/MQTT valida, `gpio_pin` tra i pin validi board `D`).
-- [ ] Errori espliciti nei log con nome del parametro mancante/invalido (spec §4).
-- [ ] Percorso config risolvibile: env var `SMART_THERMOMETER_CONFIG` → argomento CLI → default `./config.yaml`, fallback produzione `/opt/smart-thermometer/config.yaml`.
-- [ ] Refactor di `common.py` (mantenere compatibilità o sostituire le chiamate in `main.py`/`api.py`).
+- [x] Nuovo modulo `config.py`: caricamento YAML + validazione schema completa (tipi, campi obbligatori, range: `interval_seconds` >= 30, `sensor_retries` >= 1, `retry_delay_seconds` >= 2, porta API/MQTT valida, `gpio_pin` tra i pin validi board `D`).
+- [x] Errori espliciti nei log con nome del parametro mancante/invalido (spec §4). Tutti gli errori vengono raccolti e riportati insieme.
+- [x] Percorso config risolvibile: env var `SMART_THERMOMETER_CONFIG` → argomento CLI → default `./config.yaml`, fallback produzione `/opt/smart-thermometer/config.yaml`.
+- [x] Refactor di `common.py` (mantenere compatibilità o sostituire le chiamate in `main.py`/`api.py`). → `common.py` è ora uno shim che riesporta `load_config`; `main.py` gestisce `ConfigError` all'avvio con uscita non nulla.
 
 **Criterio di accettazione:** config invalido → errore chiaro e uscita; config valido → dict pronto all'uso.
 
@@ -129,7 +129,7 @@ Dipendenze: `pytest`, `httpx` (per TestClient FastAPI) in `requirements-dev.txt`
 
 Categorie obbligatorie (spec §15) — una o più `test_*.py` ciascuna:
 
-- [ ] `test_config.py`: 1) validazione parametri (valido/invalido/mancante).
+- [x] `test_config.py`: 1) validazione parametri (valido/invalido/mancante). → Anticipato in FASE 1: `tests/test_config.py` con 13 test superati.
 - [ ] `test_database.py`: 2) creazione database, 3) inserimento, 4) lettura ultima misurazione, 5) storico con intervallo temporale, 12) funzionamento concorrente API/database.
 - [ ] `test_api.py`: 6) auth valida, 7) auth errata (401), 8) parametri query (limit/zone), timezone naive → UTC.
 - [ ] `test_sensor_mock.py`: 9) sensore non disponibile (mock driver, nessun dato inventato).
@@ -188,6 +188,7 @@ Categorie obbligatorie (spec §15) — una o più `test_*.py` ciascuna:
 |---|---|---|
 | 2026-12-12 | 1.0 | Creazione piano. Decisioni confermate: Raspberry Pi 2, logging journald, `/health` senza API key. |
 | 2026-12-12 | 1.1 | **FASE 0 completata.** Creato `.gitignore`; `config.yaml` scoperto già committato e rimosso dal tracciamento (`git rm --cached`); creato `data/.gitkeep`; specifica e README aggiornati con le tre decisioni approvate. Verifiche superate: `git check-ignore`, validità YAML, assenza residui "Zero W". Modifiche pronte per il commit (non ancora committate). |
+| 2026-12-12 | 1.2 | **FASE 1 completata.** Creato `app/config.py` (Configuration Manager con validazione completa), `conftest.py`, `requirements-dev.txt`, `tests/test_config.py`. `common.py` → shim di compatibilità; `main.py` gestisce `ConfigError`. Test: 13/13 passati; integrazione verificata su `config.yaml.example` e `config.yaml`. Categoria test §15.5 (validazione parametri) soddisfatta in anticipo. |
 
 
 
