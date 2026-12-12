@@ -98,6 +98,8 @@ Il percorso del database è letto da `config.yaml`; `clean-db` si rifiuta di pro
 
 ## Grafana
 
+> **Guida completa e specifica dell'installazione in produzione** (IP reali, installazione, pannelli passo-passo, troubleshooting): `docs/GRAFANA.md`.
+
 Installare il datasource **Infinity** sul server Grafana. Configurare una query JSON/API verso:
 
 `http://IP_VPN_RASPBERRY:8000/api/measurements`
