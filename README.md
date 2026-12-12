@@ -66,6 +66,21 @@ curl -H "X-API-Key: LA_TUA_API_KEY" "http://IP_VPN_RASPBERRY:8000/api/measuremen
 
 Le date sono ISO-8601. Le risposte sono JSON con array `data`, adatto a un datasource Grafana compatibile con JSON/Infinity.
 
+## Test locale (macchina di sviluppo)
+
+Su una macchina senza DHT11 il ciclo di acquisizione non parte, ma API e database si provano così:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install uvicorn fastapi paho-mqtt PyYAML httpx pytest
+.venv/bin/python tools/seed_db.py   # popola ./data/measurements.db con 7 giorni simulati
+.venv/bin/uvicorn --factory app.api:create_app --port 8000
+```
+
+Con `--factory`, se la configurazione è assente o invalida uvicorn **non parte** e stampa l'errore del Configuration Manager (fail-fast), invece di avviarsi e rispondere 500 a ogni richiesta.
+
+Verifica con `curl` come nella sezione precedente (`/health` senza chiave, gli altri endpoint con la `api_key` di `config.yaml`). Per i test automatici: `.venv/bin/pytest tests/`.
+
 ## Grafana
 
 Installare il datasource **Infinity** sul server Grafana. Configurare una query JSON/API verso:

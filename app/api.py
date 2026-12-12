@@ -81,9 +81,10 @@ def create_app(cfg: dict | None = None, db: Database | None = None) -> FastAPI:
     return app
 
 
-# Applicazione di livello modulo per uvicorn (systemd: app.api:app).
-# In ambienti senza configurazione valida (es. test automatici) l'import non
-# fallisce: app resta None e uvicorn riporterà un errore esplicito all'avvio.
+# Applicazione di livello modulo per compatibilità (`uvicorn app.api:app`).
+# AVVIO RACCOMANDATO: `uvicorn --factory app.api:create_app` → con config
+# assente/invalida uvicorn NON parte e riporta l'errore del Configuration
+# Manager (fail-fast), invece di avviarsi e rispondere 500 a ogni richiesta.
 try:
     app = create_app()
 except (ConfigError, OSError) as exc:
