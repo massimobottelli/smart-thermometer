@@ -28,6 +28,7 @@ Comandi:
   status     mostra lo stato del processo API
   health     verifica l'endpoint /health
   latest     mostra l'ultima lettura di temperatura e umidità
+  history    mostra le ultime letture dal database (default 20; es. history 50)
   clean-db   cancella il database (chiede conferma: digitare YES)
   help       mostra questo aiuto
 
@@ -185,6 +186,41 @@ else:
     fi
 }
 
+# Ultime N letture dal database, in formato tabellare (lettura diretta SQLite;
+# WAL: sicura anche con il servizio/servizi attivi).
+cmd_history() {
+    local db count="${1:-20}"
+    [[ "$count" =~ ^[0-9]+$ ]] || die "numero di letture non valido: '$count' (usare un intero)"
+    db="$(db_path)"
+    if [[ ! -f "$db" ]]; then
+        echo "Nessuna misurazione presente (database $db inesistente)."
+        return 0
+    fi
+    (cd "$PROJECT_DIR" && "$VENV/bin/python" -c '
+import sqlite3
+import sys
+
+db, count = sys.argv[1], int(sys.argv[2])
+con = sqlite3.connect(db)
+rows = con.execute(
+    "SELECT timestamp, temperature, humidity FROM measurements "
+    "ORDER BY id DESC LIMIT ?",
+    (count,),
+).fetchall()
+con.close()
+rows.reverse()  # mostra in ordine cronologico (dalla più vecchia)
+
+if not rows:
+    print("Nessuna misurazione presente nel database.")
+else:
+    print("Ultime %d letture (dal più vecchio al più recente):" % len(rows))
+    print("%-26s%10s%13s" % ("Timestamp", "Temp (°C)", "Umidità (%)"))
+    print("-" * 49)
+    for timestamp, temperature, humidity in rows:
+        print("%-26s%10s%13s" % (timestamp, temperature, humidity))
+' "$db" "$count")
+}
+
 cmd_clean_db() {
     local db answer size pid
     if pid="$(api_pid)"; then
@@ -216,6 +252,7 @@ main() {
         status)   cmd_status ;;
         health)   cmd_health ;;
         latest)   cmd_latest ;;
+        history)  shift; cmd_history "${1:-20}" ;;
         clean-db) cmd_clean_db ;;
         help|-h|--help) usage ;;
         *) usage >&2; exit 1 ;;

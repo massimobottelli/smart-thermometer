@@ -88,6 +88,7 @@ Verifica con `curl` come nella sezione precedente (`/health` senza chiave, gli a
 ./manage.sh status    # stato del processo
 ./manage.sh health    # verifica /health
 ./manage.sh latest    # ultima lettura di temperatura e umidità (via API o DB)
+./manage.sh history  # ultime 20 letture dal database (o history 50 per più righe)
 ./manage.sh clean-db  # cancella il database (chiede conferma: digitare YES)
 ./manage.sh stop      # ferma l'API
 ./manage.sh help      # guida completa
