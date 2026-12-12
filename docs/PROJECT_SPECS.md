@@ -146,6 +146,8 @@ Utilizzare la libreria:
 
 `adafruit-circuitpython-dht`
 
+Driver alternativo consentito: libreria legacy `Adafruit_Python_DHT` (opzione di configurazione `device.driver: "legacy"`), necessaria quando la stack CircuitPython non riesce a rispettare il timing del DHT11 (es. Raspberry Pi 2). In ogni caso il modulo `sensor.py` mantiene retry, validazione e la regola di non inventare mai valori.
+
 Il modulo `sensor.py` deve implementare una classe DHT11Sensor.
 
 Funzioni richieste:

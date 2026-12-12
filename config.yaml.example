@@ -1,6 +1,13 @@
 device:
   name: raspberry01
   gpio_pin: D4
+  # Driver di lettura DHT11 (spec §5):
+  # - "circuitpython" (default): stack moderno adafruit-circuitpython-dht;
+  # - "legacy": libreria C Adafruit_Python_DHT — consigliata sul Raspberry
+  #   Pi 2, dove la stack gpiod/CircuitPython può mancare il timing degli
+  #   impulsi del DHT11. In caso di fallimenti ripetuti il fallback prova
+  #   automaticamente l'altro driver installato.
+  driver: "circuitpython"
 
 sampling:
   interval_seconds: 60

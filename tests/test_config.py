@@ -78,6 +78,22 @@ def test_gpio_pin_non_valido(tmp_path):
     assert "gpio_pin" in str(excinfo.value)
 
 
+def test_driver_sensore_valido(tmp_path):
+    data = _valid_config()
+    data["device"]["driver"] = "legacy"
+    cfg = load_config(_write(tmp_path, data))
+    assert cfg["device"]["driver"] == "legacy"
+
+
+def test_driver_sensore_non_valido(tmp_path):
+    data = _valid_config()
+    data["device"]["driver"] = "bitbang-puro"
+    with pytest.raises(ConfigError) as excinfo:
+        load_config(_write(tmp_path, data))
+    assert "device.driver" in str(excinfo.value)
+    assert "legacy" in str(excinfo.value)
+
+
 def test_porta_api_non_valida(tmp_path):
     data = _valid_config()
     data["api"]["port"] = 99999

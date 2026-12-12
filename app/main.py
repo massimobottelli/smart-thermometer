@@ -32,7 +32,10 @@ def main():
         sys.exit(1)
 
     db = Database(cfg["database"]["path"])
-    sensor = DHT11Sensor(cfg["device"]["gpio_pin"])
+    sensor = DHT11Sensor(
+        cfg["device"]["gpio_pin"],
+        driver=cfg["device"].get("driver", "circuitpython"),
+    )
     mqtt_pub = MqttPublisher(cfg["mqtt"])
     mqtt_pub.start()
 

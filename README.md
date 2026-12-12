@@ -139,6 +139,7 @@ Esempi di query statiche equivalenti:
 - Il database non viene mai svuotato automaticamente.
 - Il DHT11 ha risoluzione e accuratezza limitate; per misure più stabili valutare in futuro un sensore SHT31 o BME280.
 - La libreria Adafruit segnala esplicitamente che le letture sul Pi Zero possono essere inaffidabili. Se i test evidenziano errori frequenti, conviene passare a un sensore più moderno o a un microcontrollore dedicato per la lettura.
+- Sul Raspberry Pi 2 la stack gpiod/CircuitPython può mancare il timing degli impulsi del DHT11 (errore "A full buffer was not returned"): impostare `device.driver: "legacy"` e installare nel venv la libreria C `Adafruit_Python_DHT` (repo archiviato `adafruit/Adafruit_Python_DHT`). In caso di fallimenti ripetuti il fallback prova automaticamente l'altro driver installato.
 - Non esporre la porta API 8000 su Internet pubblico. Consentire l'accesso solo tramite VPN e firewall.
 - I log sono gestiti da journald (`journalctl -u smart-thermometer -f`): rotazione nativa, nessun file di log scritto sulla SD.
 - La specifica tecnica è in `docs/PROJECT_SPECS.md`; il piano di implementazione con avanzamenti ed esiti è in `docs/IMPLEMENTATION_PLAN.md`.

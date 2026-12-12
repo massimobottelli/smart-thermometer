@@ -26,6 +26,9 @@ DEFAULT_PRODUCTION_PATH = Path("/opt/smart-thermometer/config.yaml")
 #: Pin BCM GPIO esposti sull'header a 40 pin del Raspberry Pi 2.
 VALID_GPIO_PINS = {f"D{pin}" for pin in range(2, 28)}
 
+#: Driver di lettura DHT11 (spec §5): stack CircuitPython o libreria legacy.
+VALID_DRIVERS = ("circuitpython", "legacy")
+
 #: Valori segnaposto accettati ma segnalati con un warning.
 PLACEHOLDER_SECRETS = {"CHANGE_ME", "REPLACE_WITH_A_LONG_RANDOM_SECRET"}
 
@@ -141,6 +144,12 @@ def _validate_device(cfg: dict, errors: list) -> None:
         errors.append(
             f"Parametro non valido: device.gpio_pin='{pin}' "
             "(pin validi sull'header del Raspberry Pi 2: D2..D27, es. 'D4')"
+        )
+    driver = section.get("driver", "circuitpython")
+    if driver not in VALID_DRIVERS:
+        errors.append(
+            f"Parametro non valido: device.driver='{driver}' "
+            f"(valori ammessi: {', '.join(VALID_DRIVERS)})"
         )
 
 
