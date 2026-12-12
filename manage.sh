@@ -201,13 +201,19 @@ import sqlite3
 import sys
 
 db, count = sys.argv[1], int(sys.argv[2])
-con = sqlite3.connect(db)
-rows = con.execute(
-    "SELECT timestamp, temperature, humidity FROM measurements "
-    "ORDER BY id DESC LIMIT ?",
-    (count,),
-).fetchall()
-con.close()
+try:
+    con = sqlite3.connect(db)
+    rows = con.execute(
+        "SELECT timestamp, temperature, humidity FROM measurements "
+        "ORDER BY id DESC LIMIT ?",
+        (count,),
+    ).fetchall()
+    con.close()
+except sqlite3.Error as exc:
+    print("ERRORE: impossibile leggere il database (%s)." % exc)
+    print("Su Raspberry Pi il database appartiene al servizio (utente thermometer):")
+    print("  sudo -u thermometer ./manage.sh history")
+    sys.exit(1)
 rows.reverse()  # mostra in ordine cronologico (dalla più vecchia)
 
 if not rows:
