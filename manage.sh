@@ -213,7 +213,7 @@ except sqlite3.Error as exc:
     print("ERRORE: impossibile leggere il database (%s)." % exc)
     print("Su Raspberry Pi il database appartiene al servizio (utente thermometer):")
     print("  sudo -u thermometer ./manage.sh history")
-    print("oppure aggiungere l'utente al gruppo thermometer (vedere README).")
+    print("oppure aggiungere il proprio utente al gruppo thermometer (vedere README).")
     sys.exit(1)
 rows.reverse()  # mostra in ordine cronologico (dalla più vecchia)
 
